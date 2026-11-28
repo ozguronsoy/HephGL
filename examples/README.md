@@ -4,8 +4,23 @@ Examples are organized into three categories, with each category progressing fro
 advanced usage:
 
 - [Initialization](#initialization)
+  - [creating_renderer](#creating_renderer)
+  - [enumerate_devices](#enumerate_devices)
+  - [debugger](#debugger)
 - [Compute](#compute)
+  - [compute_single_thread_single_frame](#compute_single_thread_single_frame)
+  - [compute_single_thread_multi_frame](#compute_single_thread_multi_frame)
+  - [compute_multi_thread](#compute_multi_thread)
 - [Rendering](#rendering)
+  - [render_basic_triangle](#render_basic_triangle)
+  - [render_shapes](#render_shapes)
+  - [render_moving_cubes](#render_moving_cubes)
+  - [render_texture](#render_texture)
+  - [render_canvas](#render_canvas)
+  - [render_text](#render_text)
+  - [render_mesh](#render_mesh)
+  - [render_animated_mesh](#render_animated_mesh)
+  - [render_scene_medieval_courtyard](#render_scene_medieval_courtyard)
 
 Running an example using the default backend (Vulkan):
 ```bash
