@@ -82,5 +82,5 @@ runs:
       if: runner.os == 'macOS'
       shell: bash
       run: |
-        echo "VK_ICD_FILENAMES=$VULKAN_SDK/share/vulkan/icd.d/MoltenVK_icd.json" >> "$GITHUB_ENV"
+        echo "VK_ICD_FILENAMES=$VULKAN_SDK/share/vulkan/icd.d/libkosmickrisp_icd.json" >> "$GITHUB_ENV"
         echo "HEPHGL_GUI_PREFIX=" >> "$GITHUB_ENV"
