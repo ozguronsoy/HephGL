@@ -58,7 +58,7 @@ runs:
 
     - name: Install Vulkan SDK
       if: inputs.nextest == 'true'
-      uses: jakoch/install-vulkan-sdk-action@v1.6.0
+      uses: jakoch/install-vulkan-sdk-action@v1.8.2
       with:
         github_token: ${{ github.token }}
         vulkan_version: ${{ runner.os == 'macOS' && '1.4.363.1' || '' }}
