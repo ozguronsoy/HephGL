@@ -139,6 +139,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     mip_level_count: dds.get_num_mipmap_levels(),
                 },
                 heph_expect_success!(dds.get_data(0)),
+                &[],
+                &[]
             ))
         };
         let create_draw = |renderer: &mut TestRenderer,
@@ -621,7 +623,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         vertex_bindings: &vertex_bindings,
                         draw_count: draw.index_count,
                         instance_count: 1
-                    }
+                    },
+                    &[],
+                    &[]
                 ));
             }
 
@@ -661,7 +665,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         vertex_bindings: &vertex_bindings,
                         draw_count: draw.index_count,
                         instance_count: 1
-                    }
+                    },
+                    &[],
+                    &[]
                 ));
             }
 

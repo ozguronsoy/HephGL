@@ -175,6 +175,8 @@ fn example(
                             ),
                         },
                         image.as_raw(),
+                        &[],
+                        &[],
                     )
                     .unwrap()
             });
@@ -311,6 +313,8 @@ fn example(
                         draw_count: *index_count,
                         instance_count: 1,
                     },
+                    &[],
+                    &[],
                 )
                 .unwrap();
         }

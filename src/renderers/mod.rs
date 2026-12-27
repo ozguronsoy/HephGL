@@ -106,7 +106,12 @@ pub trait Renderer: Any {
     /// Creates a worker that executes tasks on a separate thread.
     fn spawn_worker(&self) -> Box<dyn RendererWorker + '_>;
 
+    /// Creates a semaphore that synchronizes two commands on the GPU.
+    ///
+    /// A semaphore can be signaled once and waited for once, both in the same frame. It can be used
+    /// again after the same frame in flight begins.
     fn create_semaphore(&self) -> Result<Box<dyn RendererSemaphore>>;
+    /// Frees the resources allocated for the provided semaphore.
     fn destroy_semaphore(&self, semaphore: &mut dyn RendererSemaphore) -> Result<()>;
 
     /// Allocates a new buffer on the GPU with the specified size and usage.
@@ -133,6 +138,8 @@ pub trait Renderer: Any {
         &self,
         options: &TextureOptions,
         data: &[u8],
+        wait_semaphores: &[&dyn RendererSemaphore],
+        signal_semaphores: &[&dyn RendererSemaphore],
     ) -> Result<Box<dyn RendererTexture>>;
     /// Frees the resources allocated for the provided texture.
     fn destroy_texture(&self, texture: &mut dyn RendererTexture) -> Result<()>;
@@ -152,6 +159,8 @@ pub trait Renderer: Any {
         pipeline: &mut dyn RendererComputePipeline,
         binding_sets: &[&[ResourceBinding<'_>]],
         group_count: (u32, u32, u32),
+        wait_semaphores: &[&dyn RendererSemaphore],
+        signal_semaphores: &[&dyn RendererSemaphore],
     ) -> Result<()>;
 
     /// Creates a graphics pipeline using the provided shaders.
@@ -169,6 +178,8 @@ pub trait Renderer: Any {
         pipeline: &mut dyn RendererGraphicsPipeline,
         binding_sets: &[&[ResourceBinding<'_>]],
         args: &GraphicsCommandArgs<'_>,
+        wait_semaphores: &[&dyn RendererSemaphore],
+        signal_semaphores: &[&dyn RendererSemaphore],
     ) -> Result<()>;
 
     /// Creates an off-screen canvas using the provided options, cleared to black.

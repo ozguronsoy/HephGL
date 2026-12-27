@@ -102,7 +102,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &[],
                     draw_count: *draw_count,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
         }
         heph_expect_success!(renderer.end_frame());
@@ -244,7 +246,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &cube_a_vertex_bindings,
                     draw_count: INDICES.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
             heph_expect_success!(renderer.record_graphics_command(
                 DISPLAY_CANVAS,
@@ -255,7 +259,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &cube_b_vertex_bindings,
                     draw_count: INDICES.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
 
             heph_expect_success!(renderer.end_frame());
@@ -411,6 +417,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 mip_level_count: TextureOptions::max_mip_level_count(image.width(), image.height()),
             },
             image.as_raw(),
+            &[],
+            &[]
         ));
         let mut arm_texture = heph_expect_success!(renderer.create_texture(
             &TextureOptions {
@@ -420,6 +428,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 mip_level_count: TextureOptions::max_mip_level_count(arm.width(), arm.height()),
             },
             arm.as_raw(),
+            &[],
+            &[]
         ));
         let mut normal_texture = heph_expect_success!(renderer.create_texture(
             &TextureOptions {
@@ -429,6 +439,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 mip_level_count: TextureOptions::max_mip_level_count(image.width(), image.height()),
             },
             normal.as_raw(),
+            &[],
+            &[]
         ));
         heph_expect_success!(renderer.end_frame());
 
@@ -456,7 +468,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 vertex_bindings: &vertex_bindings,
                 draw_count: vertex_count as u32,
                 instance_count: 1
-            }
+            },
+            &[],
+            &[]
         ));
         heph_expect_success!(renderer.end_frame());
 
@@ -568,7 +582,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &[],
                     draw_count: 3,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
 
             let vertex_bindings = [ResourceBinding::buffer(
@@ -590,7 +606,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &vertex_bindings,
                     draw_count: vertices.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
 
             heph_expect_success!(renderer.end_frame());
@@ -717,7 +735,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &[],
                     draw_count: 3,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
 
             let quad_size = 6 * std::mem::size_of::<Vertex>();
@@ -741,7 +761,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         vertex_bindings: &vertex_bindings,
                         draw_count: 6,
                         instance_count: 1
-                    }
+                    },
+                    &[],
+                    &[]
                 ));
             }
 
@@ -912,6 +934,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 mip_level_count: 1,
             },
             font.atlas_data(),
+            &[],
+            &[]
         ));
         heph_expect_success!(renderer.end_frame());
 
@@ -998,7 +1022,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &screen_vertex_bindings,
                     draw_count: screen_vertices.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
             heph_expect_success!(renderer.record_graphics_command(
                 DISPLAY_CANVAS,
@@ -1009,7 +1035,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &world_vertex_bindings,
                     draw_count: world_vertices.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
             heph_expect_success!(renderer.record_graphics_command(
                 DISPLAY_CANVAS,
@@ -1020,7 +1048,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &extruded_vertex_bindings,
                     draw_count: extruded_vertices.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
 
             heph_expect_success!(renderer.end_frame());
@@ -1216,6 +1246,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             ),
                         },
                         image.as_raw(),
+                        &[],
+                        &[]
                     ))
                 });
                 uri.to_owned()
@@ -1346,7 +1378,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         vertex_bindings: &vertex_bindings,
                         draw_count: *index_count,
                         instance_count: 1
-                    }
+                    },
+                    &[],
+                    &[]
                 ));
             }
             heph_expect_success!(renderer.end_frame());
@@ -1529,6 +1563,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 },
             },
             image.as_raw(),
+            &[],
+            &[]
         ));
         let mut arm_texture = heph_expect_success!(renderer.create_texture(
             &TextureOptions {
@@ -1538,6 +1574,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 mip_level_count: 1,
             },
             &[255, 255, 255, 255],
+            &[],
+            &[]
         ));
         let mut normal_texture = heph_expect_success!(renderer.create_texture(
             &TextureOptions {
@@ -1547,6 +1585,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 mip_level_count: 1,
             },
             &[128, 128, 255, 255],
+            &[],
+            &[]
         ));
 
         let material = part.material();
@@ -1679,7 +1719,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &vertex_bindings,
                     draw_count: indices.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
 
             heph_expect_success!(renderer.end_frame());
@@ -1893,6 +1935,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             ),
                         },
                         image.as_raw(),
+                        &[],
+                        &[]
                     ))
                 });
                 uri.to_owned()
@@ -2049,7 +2093,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         vertex_bindings: &vertex_bindings,
                         draw_count: *index_count,
                         instance_count: 1
-                    }
+                    },
+                    &[],
+                    &[]
                 ));
             }
             heph_expect_success!(renderer.end_frame());
@@ -2133,6 +2179,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     mip_level_count: dds.get_num_mipmap_levels(),
                 },
                 heph_expect_success!(dds.get_data(0)),
+                &[],
+                &[]
             ))
         };
 
@@ -2430,7 +2478,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &sky_vertex_bindings,
                     draw_count: sky_vertices.len() as u32,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ));
 
             let progress =
@@ -2480,7 +2530,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         vertex_bindings: &vertex_bindings,
                         draw_count: *index_count,
                         instance_count: 1
-                    }
+                    },
+                    &[],
+                    &[]
                 ));
             }
             heph_expect_success!(renderer.end_frame());
@@ -2850,6 +2902,8 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             ),
                         },
                         image.as_raw(),
+                        &[],
+                        &[]
                     ))
                 });
                 uri.to_owned()
@@ -2975,7 +3029,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     &[&resource_bindings],
                     &GraphicsCommandArgs::MeshArgs {
                         group_count: (*task_count, 1, 1),
-                    }
+                    },
+                    &[],
+                    &[]
                 ));
             }
             heph_expect_success!(renderer.end_frame());

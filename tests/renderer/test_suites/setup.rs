@@ -348,7 +348,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     format: TextureFormat::Rgba8Unorm,
                     mip_level_count: 1,
                 },
-                &[0; 4]
+                &[0; 4],
+                &[],
+                &[]
             ));
             let mut color_canvas = heph_expect_success!(renderer.create_canvas(&CanvasOptions {
                 width: 64,
@@ -508,7 +510,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     format: TextureFormat::Rgba8Unorm,
                     mip_level_count: 3,
                 },
-                &[0; 64]
+                &[0; 64],
+                &[],
+                &[]
             ));
             let mut canvas = heph_expect_success!(renderer.create_canvas(&CanvasOptions {
                 width: 64,
@@ -529,7 +533,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 heph_expect_success!(renderer.record_compute_command(
                     compute_pipeline.as_mut(),
                     &[&bindings],
-                    (1, 1, 1)
+                    (1, 1, 1),
+                    &[],
+                    &[]
                 ));
                 pop_label(&renderer);
             }

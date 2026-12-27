@@ -149,6 +149,8 @@ fn create_texture(
                 mip_level_count: dds.get_num_mipmap_levels(),
             },
             dds.get_data(0).unwrap(),
+            &[],
+            &[],
         )
         .unwrap()
 }
@@ -640,6 +642,8 @@ fn example(
                         draw_count: draw.index_count,
                         instance_count: 1,
                     },
+                    &[],
+                    &[],
                 )
                 .unwrap();
         }
@@ -683,6 +687,8 @@ fn example(
                         draw_count: draw.index_count,
                         instance_count: 1,
                     },
+                    &[],
+                    &[],
                 )
                 .unwrap();
         }

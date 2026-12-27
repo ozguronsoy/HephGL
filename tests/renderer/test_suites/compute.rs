@@ -149,7 +149,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             heph_expect_success!(renderer.record_compute_command(
                 pipeline.as_mut(),
                 &[&bindings],
-                (1, 1, 1)
+                (1, 1, 1),
+                &[],
+                &[]
             ));
 
             heph_expect_success!(renderer.end_frame());
@@ -286,7 +288,13 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 ResourceBinding::buffer(1, param.buffer_b.as_ref(), 0, param.buffer_b.size()),
                 ResourceBinding::buffer(2, param.buffer_c.as_ref(), 0, param.buffer_c.size()),
             ];
-            renderer.record_compute_command(param.pipeline.as_mut(), &[&bindings], (1, 1, 1))?;
+            renderer.record_compute_command(
+                param.pipeline.as_mut(),
+                &[&bindings],
+                (1, 1, 1),
+                &[],
+                &[],
+            )?;
 
             Ok(None)
         }

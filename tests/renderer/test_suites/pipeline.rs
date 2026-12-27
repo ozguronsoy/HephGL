@@ -654,7 +654,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     &[],
                     &GraphicsCommandArgs::MeshArgs {
                         group_count: (1, 1, 1),
-                    }
+                    },
+                    &[],
+                    &[]
                 ),
                 Error::InvalidArgument(_)
             );
@@ -725,7 +727,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         format: TextureFormat::Rgba8Srgb,
                         mip_level_count: 1,
                     },
-                    &[0; 4]
+                    &[0; 4],
+                    &[],
+                    &[]
                 ));
                 let resource_bindings = [
                     ResourceBinding::texture(0, texture.as_ref()),
@@ -747,7 +751,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             vertex_bindings: &[],
                             draw_count: 3,
                             instance_count: 1,
-                        }
+                        },
+                        &[],
+                        &[]
                     ),
                     Error::InvalidArgument(_)
                 );
@@ -757,7 +763,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             DISPLAY_CANVAS,
                             pipeline.as_mut(),
                             &[&resource_bindings],
-                            &GraphicsCommandArgs::MeshArgs { group_count }
+                            &GraphicsCommandArgs::MeshArgs { group_count },
+                            &[],
+                            &[]
                         ),
                         Error::InvalidArgument(_)
                     );
@@ -864,7 +872,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
 
         heph_expect_success!(renderer.begin_frame());
         heph_expect_err!(
-            renderer.record_compute_command(compute_pipeline.as_mut(), &[], (1, 1, 1)),
+            renderer.record_compute_command(compute_pipeline.as_mut(), &[], (1, 1, 1), &[], &[]),
             Error::InvalidArgument(_)
         );
         heph_expect_err!(
@@ -881,7 +889,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &[],
                     draw_count: 3,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );
@@ -1001,7 +1011,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     ResourceBinding::buffer(1, buffer.as_ref(), 0, COMPUTE_BUFFER_SIZE),
                     ResourceBinding::buffer(2, buffer.as_ref(), 0, COMPUTE_BUFFER_SIZE),
                 ]],
-                (1, 1, 1)
+                (1, 1, 1),
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );
@@ -1015,7 +1027,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &[],
                     draw_count: 3,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );

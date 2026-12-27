@@ -39,14 +39,12 @@ impl VulkanSemaphore {
 
     /// Tries to use the semaphore for signaling, returns `false` if another command already signals
     /// it.
-    #[allow(unused)]
     pub fn try_signal(&self) -> bool {
         !self.is_used.0.swap(true, Ordering::Relaxed)
     }
 
     /// Tries to use the semaphore for waiting, returns `false` if another command already waits for
     /// it.
-    #[allow(unused)]
     pub fn try_wait(&self) -> bool {
         !self.is_used.1.swap(true, Ordering::Relaxed)
     }

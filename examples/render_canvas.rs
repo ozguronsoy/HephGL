@@ -117,6 +117,8 @@ fn example(
                     draw_count: 3,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
 
@@ -142,6 +144,8 @@ fn example(
                     draw_count: vertices.len() as u32,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
 

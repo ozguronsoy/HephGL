@@ -66,7 +66,7 @@ fn example(
     ];
     // Record a command which will be submitted to the GPU at the end of the frame.
     renderer
-        .record_compute_command(pipeline.as_mut(), &[&bindings], (1, 1, 1))
+        .record_compute_command(pipeline.as_mut(), &[&bindings], (1, 1, 1), &[], &[])
         .unwrap();
 
     renderer.end_frame().unwrap();

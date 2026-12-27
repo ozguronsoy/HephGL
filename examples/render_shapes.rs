@@ -68,6 +68,8 @@ fn example(
                     draw_count: *draw_count,
                     instance_count: INSTANCE_COUNT,
                 },
+                &[],
+                &[],
             )
             .unwrap();
     }

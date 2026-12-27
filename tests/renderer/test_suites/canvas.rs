@@ -193,7 +193,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     vertex_bindings: &[],
                     draw_count: 3,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );
@@ -220,7 +222,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     )],
                     draw_count: QUAD_VERTEX_COUNT,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );

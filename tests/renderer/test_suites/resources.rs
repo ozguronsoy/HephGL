@@ -311,8 +311,12 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 };
 
                 heph_expect_success!(renderer.begin_frame());
-                let mut texture =
-                    heph_expect_success!(renderer.create_texture(&texture_options, &rgba_image));
+                let mut texture = heph_expect_success!(renderer.create_texture(
+                    &texture_options,
+                    &rgba_image,
+                    &[],
+                    &[]
+                ));
                 heph_expect_success!(renderer.end_frame());
                 heph_expect_success!(renderer.wait_idle());
 
@@ -344,7 +348,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             rgba_image.height()
                         ),
                     },
-                    &rgba_image
+                    &rgba_image,
+                    &[],
+                    &[]
                 ),
                 Error::InvalidArgument(_)
             );
@@ -359,7 +365,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             rgba_image.height()
                         ),
                     },
-                    &rgba_image
+                    &rgba_image,
+                    &[],
+                    &[]
                 ),
                 Error::InvalidArgument(_)
             );
@@ -371,7 +379,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         format: TextureFormat::Rgba8Srgb,
                         mip_level_count: 0,
                     },
-                    &rgba_image
+                    &rgba_image,
+                    &[],
+                    &[]
                 ),
                 Error::InvalidArgument(_)
             );
@@ -386,7 +396,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             rgba_image.height()
                         ) + 1,
                     },
-                    &rgba_image
+                    &rgba_image,
+                    &[],
+                    &[]
                 ),
                 Error::InvalidArgument(_)
             );
@@ -403,7 +415,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         format: TextureFormat::Rgba8Srgb,
                         mip_level_count: 1,
                     },
-                    &rgba_image
+                    &rgba_image,
+                    &[],
+                    &[]
                 ),
                 Error::InvalidOperation(_)
             );
@@ -424,8 +438,12 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 };
 
                 heph_expect_success!(renderer.begin_frame());
-                let mut texture =
-                    heph_expect_success!(renderer.create_texture(&texture_options, &bc_image.data));
+                let mut texture = heph_expect_success!(renderer.create_texture(
+                    &texture_options,
+                    &bc_image.data,
+                    &[],
+                    &[]
+                ));
                 heph_expect_success!(renderer.end_frame());
                 heph_expect_success!(renderer.wait_idle());
 
@@ -454,7 +472,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         format: bc_image_format,
                         mip_level_count: bc_image.get_num_mipmap_levels(),
                     },
-                    &bc_image.data
+                    &bc_image.data,
+                    &[],
+                    &[]
                 ),
                 Error::InvalidOperation(_)
             );
@@ -477,7 +497,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             format: bc_image_format,
                             mip_level_count: bc_image.get_num_mipmap_levels() - 1,
                         },
-                        &bc_image.data
+                        &bc_image.data,
+                        &[],
+                        &[]
                     ),
                     Error::InvalidOperation(_)
                 );
@@ -489,7 +511,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             format: bc_image_format,
                             mip_level_count: bc_image.get_num_mipmap_levels() + 1,
                         },
-                        &bc_image.data
+                        &bc_image.data,
+                        &[],
+                        &[]
                     ),
                     Error::InvalidArgument(_)
                 );
@@ -604,8 +628,12 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
         );
         let mut sampler = heph_expect_success!(renderer.create_sampler(&SamplerOptions::default()));
         heph_expect_success!(renderer.begin_frame());
-        let mut texture =
-            heph_expect_success!(renderer.create_texture(&SINGLE_PIXEL_TEXTURE_OPTIONS, &[255; 4]));
+        let mut texture = heph_expect_success!(renderer.create_texture(
+            &SINGLE_PIXEL_TEXTURE_OPTIONS,
+            &[255; 4],
+            &[],
+            &[]
+        ));
         heph_expect_success!(renderer.end_frame());
         heph_expect_success!(renderer.wait_idle());
 
@@ -639,8 +667,12 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
         );
         let mut sampler = heph_expect_success!(renderer.create_sampler(&SamplerOptions::default()));
         heph_expect_success!(renderer.begin_frame());
-        let mut texture =
-            heph_expect_success!(renderer.create_texture(&SINGLE_PIXEL_TEXTURE_OPTIONS, &[255; 4]));
+        let mut texture = heph_expect_success!(renderer.create_texture(
+            &SINGLE_PIXEL_TEXTURE_OPTIONS,
+            &[255; 4],
+            &[],
+            &[]
+        ));
         heph_expect_success!(renderer.end_frame());
         heph_expect_success!(renderer.wait_idle());
 
@@ -677,8 +709,12 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
         );
         let mut sampler = heph_expect_success!(renderer.create_sampler(&SamplerOptions::default()));
         heph_expect_success!(renderer.begin_frame());
-        let mut texture =
-            heph_expect_success!(renderer.create_texture(&SINGLE_PIXEL_TEXTURE_OPTIONS, &[255; 4]));
+        let mut texture = heph_expect_success!(renderer.create_texture(
+            &SINGLE_PIXEL_TEXTURE_OPTIONS,
+            &[255; 4],
+            &[],
+            &[]
+        ));
         heph_expect_success!(renderer.end_frame());
         heph_expect_success!(renderer.wait_idle());
 
@@ -730,8 +766,12 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
         let mut valid_sampler =
             heph_expect_success!(renderer.create_sampler(&SamplerOptions::default()));
         heph_expect_success!(renderer.begin_frame());
-        let mut valid_texture =
-            heph_expect_success!(renderer.create_texture(&SINGLE_PIXEL_TEXTURE_OPTIONS, &[255; 4]));
+        let mut valid_texture = heph_expect_success!(renderer.create_texture(
+            &SINGLE_PIXEL_TEXTURE_OPTIONS,
+            &[255; 4],
+            &[],
+            &[]
+        ));
         heph_expect_success!(renderer.end_frame());
         heph_expect_success!(renderer.wait_idle());
 
@@ -744,7 +784,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     ResourceBinding::buffer(1, valid_buffer.as_ref(), 0, COMPUTE_BUFFER_SIZE),
                     ResourceBinding::buffer(2, valid_buffer.as_ref(), 0, COMPUTE_BUFFER_SIZE),
                 ]],
-                (1, 1, 1)
+                (1, 1, 1),
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );
@@ -766,7 +808,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     )],
                     draw_count: QUAD_VERTEX_COUNT,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );
@@ -788,7 +832,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     )],
                     draw_count: QUAD_VERTEX_COUNT,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );
@@ -810,7 +856,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     )],
                     draw_count: QUAD_VERTEX_COUNT,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );
@@ -832,7 +880,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     )],
                     draw_count: QUAD_VERTEX_COUNT,
                     instance_count: 1
-                }
+                },
+                &[],
+                &[]
             ),
             Error::InvalidArgument(_)
         );

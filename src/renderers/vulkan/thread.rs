@@ -7,9 +7,13 @@ use ash::vk::{
 
 use crate::{
     Error, Result,
-    renderers::vulkan::{
-        THREAD_CONTEXT_INDEX, VulkanRenderer, descriptor_pool::DescriptorPoolManager,
-        frame::VulkanFrame, queue::QueueContext, resources::VulkanBuffer, sync::VulkanSemaphore,
+    renderers::{
+        RendererSemaphore, downcast_ref,
+        vulkan::{
+            THREAD_CONTEXT_INDEX, VulkanRenderer, descriptor_pool::DescriptorPoolManager,
+            frame::VulkanFrame, queue::QueueContext, resources::VulkanBuffer,
+            sync::VulkanSemaphore,
+        },
     },
 };
 
@@ -286,7 +290,6 @@ impl VulkanRenderer {
 
     /// Ends the current command batch of the thread context, and begins the next one. The labels
     /// that are still active begin again with the next command.
-    #[allow(unused)]
     pub(super) fn next_command_batch<ThreadContext: VulkanThreadContext>(
         &self,
         thread_context: &mut ThreadContext,
@@ -327,6 +330,51 @@ impl VulkanRenderer {
         }
         base.command_batch_index += 1;
         Self::begin_command_batch(&device_context.logical_device, thread_context)
+    }
+
+    /// Adds the semaphores of the next command to the thread context, beginning a new command batch
+    /// if the command has to wait.
+    pub(super) fn use_semaphores<ThreadContext: VulkanThreadContext>(
+        &self,
+        thread_context: &mut ThreadContext,
+        wait_semaphores: &[&dyn RendererSemaphore],
+        signal_semaphores: &[&dyn RendererSemaphore],
+    ) -> Result<()> {
+        for semaphore in wait_semaphores.iter().chain(signal_semaphores) {
+            let semaphore = downcast_ref::<VulkanSemaphore>(*semaphore)?;
+            if semaphore.renderer_id != self.id {
+                return Err(Error::invalid_argument(
+                    "Cannot use a semaphore created by another renderer or old device.",
+                ));
+            }
+            if !semaphore.is_allocated() {
+                return Err(Error::invalid_argument("Cannot use a destroyed semaphore."));
+            }
+        }
+
+        if !wait_semaphores.is_empty() && thread_context.base_mut().command_batch_mut().recorded {
+            self.next_command_batch(thread_context)?;
+        }
+        let command_batch = thread_context.base_mut().command_batch_mut();
+        for semaphore in wait_semaphores {
+            let semaphore = downcast_ref::<VulkanSemaphore>(*semaphore)?;
+            if !semaphore.try_wait() {
+                return Err(Error::invalid_operation(
+                    "Another command already waits for the semaphore.",
+                ));
+            }
+            command_batch.wait_semaphores.push(semaphore.clone());
+        }
+        for semaphore in signal_semaphores {
+            let semaphore = downcast_ref::<VulkanSemaphore>(*semaphore)?;
+            if !semaphore.try_signal() {
+                return Err(Error::invalid_operation(
+                    "Another command already signals the semaphore.",
+                ));
+            }
+            command_batch.signal_semaphores.push(semaphore.clone());
+        }
+        Ok(())
     }
 
     /// Creates a command buffer for the current thread of each frame.

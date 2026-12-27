@@ -59,7 +59,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         format: TextureFormat::Rgba8Srgb,
                         mip_level_count: 1,
                     },
-                    &[0; 4]
+                    &[0; 4],
+                    &[],
+                    &[]
                 ),
                 Error::InvalidOperation(_)
             );
@@ -77,7 +79,13 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 Error::InvalidOperation(_)
             );
             heph_expect_err!(
-                renderer.record_compute_command(compute_pipeline.as_mut(), &[], (1, 1, 1)),
+                renderer.record_compute_command(
+                    compute_pipeline.as_mut(),
+                    &[],
+                    (1, 1, 1),
+                    &[],
+                    &[]
+                ),
                 Error::InvalidOperation(_)
             );
             heph_expect_err!(
@@ -90,7 +98,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                         vertex_bindings: &[],
                         draw_count: 3,
                         instance_count: 1
-                    }
+                    },
+                    &[],
+                    &[]
                 ),
                 Error::InvalidOperation(_)
             );
@@ -149,7 +159,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                             vertex_bindings: &[],
                             draw_count: 3,
                             instance_count: 1
-                        }
+                        },
+                        &[],
+                        &[]
                     ));
                     heph_expect_success!(renderer.end_frame());
                 }
