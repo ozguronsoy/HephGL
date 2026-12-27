@@ -30,12 +30,12 @@ use std::{
 };
 
 use ash::vk::{
-    ApplicationInfo, BufferCreateInfo, BufferUsageFlags, CommandBufferBeginInfo,
-    CommandBufferUsageFlags, ComputePipelineCreateInfo, DescriptorSetLayoutBinding,
-    DescriptorSetLayoutCreateInfo, DeviceCreateInfo, DeviceQueueCreateInfo, InstanceCreateInfo,
-    MemoryHeapFlags, PhysicalDeviceFeatures2, PhysicalDeviceType, PipelineBindPoint, PipelineCache,
-    PipelineLayoutCreateInfo, PipelineShaderStageCreateInfo, QueueFlags, ShaderModuleCreateInfo,
-    StructureType, SubmitInfo, SurfaceKHR, SwapchainKHR,
+    ApplicationInfo, BufferCreateInfo, BufferUsageFlags, ComputePipelineCreateInfo,
+    DescriptorSetLayoutBinding, DescriptorSetLayoutCreateInfo, DeviceCreateInfo,
+    DeviceQueueCreateInfo, InstanceCreateInfo, MemoryHeapFlags, PhysicalDeviceFeatures2,
+    PhysicalDeviceType, PipelineBindPoint, PipelineCache, PipelineLayoutCreateInfo,
+    PipelineShaderStageCreateInfo, QueueFlags, ShaderModuleCreateInfo, StructureType, SubmitInfo,
+    SurfaceKHR, SwapchainKHR,
 };
 use vk_mem::Alloc;
 
@@ -72,10 +72,7 @@ use crate::{
             resources::{DescriptorSetCache, VulkanBuffer, VulkanSampler, VulkanTexture},
             swapchain::SwapchainContext,
             sync::VulkanSemaphore,
-            thread::{
-                ComputeThreadContext, GraphicsThreadContext, TransferThreadContext,
-                VulkanThreadContext,
-            },
+            thread::{GraphicsThreadContext, TransferThreadContext, VulkanThreadContext},
             version::VulkanApiVersion,
         },
     },
@@ -1273,8 +1270,10 @@ impl Renderer for VulkanRenderer {
             ));
         }
 
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         let mut copy_regions = Vec::with_capacity(mip_level_sizes.len());
         let mut staging_size = 0;
@@ -1403,7 +1402,7 @@ impl Renderer for VulkanRenderer {
 
         Self::transition_image_layout(
             &device_context.logical_device,
-            current_frame.base.command_buffer,
+            current_frame.base.command_buffer(),
             image.0,
             ash::vk::ImageLayout::UNDEFINED,
             ash::vk::ImageLayout::TRANSFER_DST_OPTIMAL,
@@ -1419,7 +1418,7 @@ impl Renderer for VulkanRenderer {
 
         unsafe {
             device_context.logical_device.cmd_copy_buffer_to_image(
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 staging.0,
                 image.0,
                 ash::vk::ImageLayout::TRANSFER_DST_OPTIMAL,
@@ -1427,7 +1426,7 @@ impl Renderer for VulkanRenderer {
             );
         }
 
-        let mut command_buffer = current_frame.base.command_buffer;
+        let mut command_buffer = current_frame.base.command_buffer();
         if device_context
             .enabled_features
             .contains(&GraphicsDeviceFeature::AsyncTransfer)
@@ -1479,7 +1478,7 @@ impl Renderer for VulkanRenderer {
                 self.settings.array_layer_count(),
                 device_context.sampling_stages,
             )?;
-            command_buffer = current_frame.base.command_buffer;
+            command_buffer = current_frame.base.command_buffer();
             unsafe {
                 device_context.logical_device.cmd_pipeline_barrier(
                     command_buffer,
@@ -1493,7 +1492,7 @@ impl Renderer for VulkanRenderer {
                     )),
                 );
             }
-            current_frame.base.recorded = true;
+            current_frame.base.command_batch_mut().recorded = true;
         }
 
         if generate_mip_levels {
@@ -1611,7 +1610,7 @@ impl Renderer for VulkanRenderer {
             size: staging_size,
             usage: BufferUsage::Uniform,
         });
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
 
         let (image, image_allocation) = DropGuard::dismiss(image);
         let image_view = DropGuard::dismiss(image_view);
@@ -1910,13 +1909,15 @@ impl Renderer for VulkanRenderer {
                 .get()
         };
 
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         unsafe {
             if current_frame.bound_pipeline != Some(pipeline.pipeline) {
                 device_context.logical_device.cmd_bind_pipeline(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::COMPUTE,
                     pipeline.pipeline,
                 );
@@ -1936,7 +1937,7 @@ impl Renderer for VulkanRenderer {
                 .get();
             if !mapped_range.is_empty() {
                 device_context.logical_device.cmd_bind_descriptor_sets(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::COMPUTE,
                     pipeline.layout,
                     0,
@@ -1945,14 +1946,14 @@ impl Renderer for VulkanRenderer {
                 );
             }
             device_context.logical_device.cmd_dispatch(
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 group_count.0,
                 group_count.1,
                 group_count.2,
             );
         }
 
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
         Ok(())
     }
 
@@ -2062,8 +2063,10 @@ impl Renderer for VulkanRenderer {
                 "The pipeline is incompatible with the target canvas.",
             ));
         }
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         Self::begin_canvas_rendering(
             &device_context.logical_device,
@@ -2077,7 +2080,7 @@ impl Renderer for VulkanRenderer {
         unsafe {
             if current_frame.bound_pipeline != Some(pipeline.pipeline) {
                 device_context.logical_device.cmd_bind_pipeline(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::GRAPHICS,
                     pipeline.pipeline,
                 );
@@ -2097,7 +2100,7 @@ impl Renderer for VulkanRenderer {
                 .get();
             if !mapped_range.is_empty() {
                 device_context.logical_device.cmd_bind_descriptor_sets(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::GRAPHICS,
                     pipeline.layout,
                     0,
@@ -2117,7 +2120,7 @@ impl Renderer for VulkanRenderer {
                 None,
             ) => self.record_vertex_draw(
                 &device_context.logical_device,
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 index_buffer,
                 vertex_bindings,
                 draw_count,
@@ -2126,7 +2129,7 @@ impl Renderer for VulkanRenderer {
             (&GraphicsCommandArgs::MeshArgs { group_count }, Some(mesh_stage)) => {
                 Self::record_mesh_draw(
                     device_context,
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     mesh_stage,
                     group_count,
                 )?
@@ -2143,7 +2146,7 @@ impl Renderer for VulkanRenderer {
             }
         }
 
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
         Ok(())
     }
 
@@ -2318,23 +2321,9 @@ impl Renderer for VulkanRenderer {
                     }
                     current_frame.transfer_buffers.clear();
                 }
-
-                let begin_info = CommandBufferBeginInfo::default()
-                    .flags(CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-                logical_device
-                    .begin_command_buffer(current_frame.base().command_buffer, &begin_info)?;
-                if let Some(current_frame) =
-                    <dyn Any>::downcast_mut::<GraphicsThreadContext>(current_frame)
-                {
-                    current_frame.bound_pipeline = None;
-                    current_frame.render_target_images.clear();
-                } else if let Some(current_frame) =
-                    <dyn Any>::downcast_mut::<ComputeThreadContext>(current_frame)
-                {
-                    current_frame.bound_pipeline = None;
-                }
             }
-            Ok(())
+            current_frame.base_mut().command_batch_index = 0;
+            VulkanRenderer::begin_command_batch(logical_device, current_frame)
         }
         begin_queue(
             &device_context.logical_device,
@@ -2457,7 +2446,7 @@ impl Renderer for VulkanRenderer {
             unsafe {
                 let base = current_frame.base_mut();
                 if base.debug_label {
-                    let _ = VulkanRenderer::end_labels(debugger, base.command_buffer)?;
+                    let _ = VulkanRenderer::end_labels(debugger, base.command_buffer())?;
                     base.debug_label = false;
                 }
                 if let Some(current_frame) =
@@ -2475,17 +2464,17 @@ impl Renderer for VulkanRenderer {
                             display_canvas.ok_or(Error::invalid_operation("Device is not set."))?;
                         VulkanRenderer::copy_display_canvas(
                             logical_device,
-                            current_frame.base.command_buffer,
+                            current_frame.base.command_buffer(),
                             display_canvas,
                             swapchain_images[image_index],
                             layer_count,
                             sampling_stages,
                         );
-                        current_frame.base.recorded = true;
+                        current_frame.base.command_batch_mut().recorded = true;
                         *present = true;
                     }
                 }
-                logical_device.end_command_buffer(current_frame.base().command_buffer)?;
+                logical_device.end_command_buffer(current_frame.base().command_buffer())?;
             }
             *state_mutex.lock()? = FrameState::Finished;
             cv.notify_one();
@@ -2579,15 +2568,17 @@ impl Renderer for VulkanRenderer {
                     cv.notify_one();
 
                     let current_frame = unsafe {
-                        &mut *queue_context.frames[frame_index].base().thread_contexts
+                        &*queue_context.frames[frame_index].base().thread_contexts
                             [thread_context_index]
                             .get()
                     }
-                    .base_mut();
-                    if current_frame.recorded {
-                        command_buffers.push(current_frame.command_buffer);
-                        current_frame.recorded = false;
-                    }
+                    .base();
+                    command_buffers.extend(
+                        current_frame.command_batches[..=current_frame.command_batch_index]
+                            .iter()
+                            .filter(|batch| batch.recorded)
+                            .map(|batch| batch.command_buffer),
+                    );
 
                     Ok(())
                 }
@@ -2758,8 +2749,10 @@ impl Renderer for VulkanRenderer {
                 .get()
         };
 
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         let canvas: &dyn VulkanCanvas = match target_canvas {
             Some(canvas) => vulkan_canvas_mut(canvas)?,
@@ -2804,7 +2797,7 @@ impl Renderer for VulkanRenderer {
             if !canvas.depth_only() {
                 for index in 0..canvas.render_target().0.len() as u32 {
                     device_context.logical_device.cmd_clear_attachments(
-                        current_frame.base.command_buffer,
+                        current_frame.base.command_buffer(),
                         std::slice::from_ref(
                             &ash::vk::ClearAttachment::default()
                                 .aspect_mask(ash::vk::ImageAspectFlags::COLOR)
@@ -2820,13 +2813,13 @@ impl Renderer for VulkanRenderer {
                 }
             }
             device_context.logical_device.cmd_clear_attachments(
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 std::slice::from_ref(&depth_clear_attachment),
                 std::slice::from_ref(&clear_rect),
             );
         }
 
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
         Ok(())
     }
 }

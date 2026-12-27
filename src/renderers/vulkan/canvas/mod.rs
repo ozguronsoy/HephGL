@@ -117,8 +117,10 @@ impl VulkanRenderer {
             .thread_contexts[thread_context_index]
                 .get()
         };
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         let layer_count = self.settings.array_layer_count();
         let mut canvas: Box<dyn VulkanCanvas> = match options.depth_only {
@@ -196,7 +198,7 @@ impl VulkanRenderer {
             sampling_stages,
         )?;
 
-        let command_buffer = thread_context.base.command_buffer;
+        let command_buffer = thread_context.base.command_buffer();
         canvas.begin_rendering(device, rendering, command_buffer, sampling_stages)?;
 
         let extent = Extent2D {
@@ -224,7 +226,7 @@ impl VulkanRenderer {
             .render_target_images
             .extend(textures.iter().map(|texture| texture.image));
         thread_context.render_target_aspect_mask = aspect_mask;
-        thread_context.base.recorded = true;
+        thread_context.base.command_batch_mut().recorded = true;
         Ok(())
     }
 
@@ -244,8 +246,12 @@ impl VulkanRenderer {
             canvas.layer_count(),
             sampling_stages,
         )?;
-        canvas.clear_new(device, thread_context.base.command_buffer, sampling_stages);
-        thread_context.base.recorded = true;
+        canvas.clear_new(
+            device,
+            thread_context.base.command_buffer(),
+            sampling_stages,
+        );
+        thread_context.base.command_batch_mut().recorded = true;
         Ok(())
     }
 

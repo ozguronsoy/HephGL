@@ -1,8 +1,8 @@
 use std::any::Any;
 
 use ash::vk::{
-    CommandBuffer, CommandBufferAllocateInfo, CommandBufferLevel, CommandPool,
-    CommandPoolCreateFlags, CommandPoolCreateInfo,
+    CommandBuffer, CommandBufferAllocateInfo, CommandBufferBeginInfo, CommandBufferLevel,
+    CommandBufferUsageFlags, CommandPool, CommandPoolCreateFlags, CommandPoolCreateInfo,
 };
 
 use crate::{
@@ -13,15 +13,24 @@ use crate::{
     },
 };
 
+/// Represents the commands that are submitted to the queue together.
+pub(super) struct CommandBatch {
+    /// The buffer used to record the commands of the batch.
+    pub(super) command_buffer: CommandBuffer,
+    /// Indicates whether any command has been recorded in the batch.
+    pub(super) recorded: bool,
+}
+
 /// Represents the base struct per-thread resources used for recording commands.
 #[derive(Default)]
 pub(super) struct ThreadContextBase {
     /// The command pool allocated exclusively for this thread.
     pub(super) command_pool: CommandPool,
-    /// The primary command buffer used to record commands for this thread.
-    pub(super) command_buffer: CommandBuffer,
-    /// Indicates whether any command has been recorded in this thread.
-    pub(super) recorded: bool,
+    /// The command batches allocated for this thread, which are reused each time the frame begins.
+    pub(super) command_batches: Vec<CommandBatch>,
+    /// The index of the command batch that is being recorded. The batches after it are not used in
+    /// the current frame.
+    pub(super) command_batch_index: usize,
     /// Indicates whether any debug label had begun in the current frame.
     pub(super) debug_label: bool,
 }
@@ -99,6 +108,31 @@ impl VulkanThreadContext for ComputeThreadContext {
 
     fn base_mut(&mut self) -> &mut ThreadContextBase {
         &mut self.base
+    }
+}
+
+impl ThreadContextBase {
+    /// Gets the command batch that is being recorded as mutable.
+    pub(super) fn command_batch_mut(&mut self) -> &mut CommandBatch {
+        &mut self.command_batches[self.command_batch_index]
+    }
+
+    /// Gets the command buffer of the command batch that is being recorded.
+    pub(super) fn command_buffer(&self) -> CommandBuffer {
+        self.command_batches[self.command_batch_index].command_buffer
+    }
+
+    /// Allocates a new command batch from the command pool.
+    fn allocate_command_batch(&mut self, logical_device: &ash::Device) -> Result<()> {
+        let alloc_info = CommandBufferAllocateInfo::default()
+            .command_pool(self.command_pool)
+            .level(CommandBufferLevel::PRIMARY)
+            .command_buffer_count(1);
+        self.command_batches.push(CommandBatch {
+            command_buffer: unsafe { logical_device.allocate_command_buffers(&alloc_info)?[0] },
+            recorded: false,
+        });
+        Ok(())
     }
 }
 
@@ -205,6 +239,78 @@ impl VulkanRenderer {
         Ok(())
     }
 
+    /// Begins recording the current command batch of the thread context.
+    pub(super) fn begin_command_batch<ThreadContext: VulkanThreadContext>(
+        logical_device: &ash::Device,
+        thread_context: &mut ThreadContext,
+    ) -> Result<()> {
+        let command_batch = thread_context.base_mut().command_batch_mut();
+        command_batch.recorded = false;
+        let begin_info =
+            CommandBufferBeginInfo::default().flags(CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        unsafe {
+            logical_device.begin_command_buffer(command_batch.command_buffer, &begin_info)?;
+        }
+
+        // The state of a command buffer is not inherited by the next one.
+        if let Some(thread_context) =
+            <dyn Any>::downcast_mut::<GraphicsThreadContext>(thread_context)
+        {
+            thread_context.bound_pipeline = None;
+            thread_context.render_target_images.clear();
+        } else if let Some(thread_context) =
+            <dyn Any>::downcast_mut::<ComputeThreadContext>(thread_context)
+        {
+            thread_context.bound_pipeline = None;
+        }
+        Ok(())
+    }
+
+    /// Ends the current command batch of the thread context, and begins the next one. The labels
+    /// that are still active begin again with the next command.
+    #[allow(unused)]
+    pub(super) fn next_command_batch<ThreadContext: VulkanThreadContext>(
+        &self,
+        thread_context: &mut ThreadContext,
+    ) -> Result<()> {
+        let device_context = self
+            .device_context
+            .as_ref()
+            .ok_or(Error::invalid_operation("Device is not set."))?;
+
+        let base = thread_context.base_mut();
+        if base.debug_label {
+            Self::suspend_labels(self.debugger.as_deref(), base.command_buffer())?;
+            base.debug_label = false;
+        }
+        if let Some(thread_context) =
+            <dyn Any>::downcast_mut::<GraphicsThreadContext>(thread_context)
+        {
+            let rendering = unsafe { &*device_context.rendering.get() }
+                .as_ref()
+                .ok_or(Error::invalid_operation("Device is not set."))?;
+            Self::end_rendering(
+                &device_context.logical_device,
+                rendering.as_ref(),
+                thread_context,
+                self.settings.array_layer_count(),
+                device_context.sampling_stages,
+            )?;
+        }
+
+        let base = thread_context.base_mut();
+        unsafe {
+            device_context
+                .logical_device
+                .end_command_buffer(base.command_buffer())?;
+        }
+        if base.command_batch_index + 1 == base.command_batches.len() {
+            base.allocate_command_batch(&device_context.logical_device)?;
+        }
+        base.command_batch_index += 1;
+        Self::begin_command_batch(&device_context.logical_device, thread_context)
+    }
+
     /// Creates a command buffer for the current thread of each frame.
     pub(super) fn create_command_buffers(&self) -> Result<()> {
         self.destroy_command_buffers()?;
@@ -221,20 +327,12 @@ impl VulkanRenderer {
             frame_index: usize,
             thread_context_index: usize,
         ) -> Result<()> {
-            let thread_context = unsafe {
+            unsafe {
                 &mut *queue_context.frames[frame_index].base().thread_contexts[thread_context_index]
                     .get()
             }
-            .base_mut();
-            let alloc_info = CommandBufferAllocateInfo::default()
-                .command_pool(thread_context.command_pool)
-                .level(CommandBufferLevel::PRIMARY)
-                .command_buffer_count(1);
-            unsafe {
-                thread_context.command_buffer =
-                    logical_device.allocate_command_buffers(&alloc_info)?[0];
-            }
-            Ok(())
+            .base_mut()
+            .allocate_command_batch(logical_device)
         }
         for frame_index in 0..self.settings.frames_in_flight {
             allocate_buffers(
@@ -362,13 +460,15 @@ impl VulkanRenderer {
                     .get()
             }
             .base_mut();
-            unsafe {
-                logical_device.free_command_buffers(
-                    thread_context.command_pool,
-                    &[thread_context.command_buffer],
-                );
+            for command_batch in thread_context.command_batches.drain(..) {
+                unsafe {
+                    logical_device.free_command_buffers(
+                        thread_context.command_pool,
+                        &[command_batch.command_buffer],
+                    );
+                }
             }
-            thread_context.command_buffer = CommandBuffer::default();
+            thread_context.command_batch_index = 0;
         }
         for frame_index in 0..self.settings.frames_in_flight {
             destroy_command_buffer(
