@@ -66,7 +66,7 @@ impl Submission {
 /// so that every semaphore is signaled by a submission before the one that waits for it.
 ///
 /// `present_batch` is the graphics batch that presents the frame, which is added after all other
-/// batches. If `transfer_first` is `true`, graphics batches are added after all transfer batches.
+/// batches.
 ///
 /// Waits that can never finish are ignored and logged as warnings. Signals without a wait are
 /// skipped, since a signaled semaphore cannot be signaled again.
@@ -74,18 +74,12 @@ impl Submission {
 pub(super) fn create_submissions(
     thread_batches: &[(QueueType, &[CommandBatch])],
     present_batch: &CommandBatch,
-    transfer_first: bool,
     debugger: Option<&Debugger>,
 ) -> Vec<Submission> {
-    let count_batches = |filter: fn(QueueType) -> bool| {
-        thread_batches
-            .iter()
-            .filter(|(queue_type, _)| filter(*queue_type))
-            .map(|(_, batches)| batches.len())
-            .sum::<usize>()
-    };
-    let mut remaining = count_batches(|_| true);
-    let mut remaining_transfers = count_batches(|queue_type| queue_type == QueueType::Transfer);
+    let mut remaining = thread_batches
+        .iter()
+        .map(|(_, batches)| batches.len())
+        .sum::<usize>();
     let mut submissions = Vec::new();
     let mut semaphores = find_semaphores(thread_batches, present_batch, debugger);
     // The index of the next batch for each element of `thread_batches`.
@@ -93,9 +87,6 @@ pub(super) fn create_submissions(
     while remaining != 0 {
         let previous_remaining = remaining;
         for (position, &(queue_type, batches)) in positions.iter_mut().zip(thread_batches) {
-            if transfer_first && queue_type == QueueType::Graphics && remaining_transfers != 0 {
-                continue;
-            }
             for batch in &batches[*position..] {
                 if find_pending_wait(batch, &semaphores).is_some() {
                     break;
@@ -105,9 +96,6 @@ pub(super) fn create_submissions(
                 }
                 *position += 1;
                 remaining -= 1;
-                if queue_type == QueueType::Transfer {
-                    remaining_transfers -= 1;
-                }
             }
         }
         if remaining == previous_remaining {
@@ -189,32 +177,25 @@ fn find_cyclic_wait(
     let remaining_batches = thread_batches
         .iter()
         .zip(positions)
-        .map(|((queue_type, batches), position)| (*queue_type, &batches[*position..]))
-        .filter(|(_, batches)| !batches.is_empty())
+        .map(|((_, batches), position)| &batches[*position..])
+        .filter(|batches| !batches.is_empty())
         .collect::<Vec<_>>();
     // Following what each batch waits for always ends up in the cycle, since every batch waits for
-    // another one. Each step may be followed by one that waits for the transfer batches.
+    // another one.
     let mut index = 0;
     let mut cyclic_semaphore = None;
-    for _ in 0..remaining_batches.len() * 2 {
-        let (_, batches) = remaining_batches[index];
-        index = match find_pending_wait(&batches[0], semaphores) {
-            Some(semaphore) => {
-                cyclic_semaphore = Some(semaphore);
-                remaining_batches.iter().position(|(_, batches)| {
-                    batches.iter().any(|batch| {
-                        batch.recorded
-                            && batch
-                                .signal_semaphores
-                                .iter()
-                                .any(|signal| signal.semaphore == semaphore)
-                    })
-                })?
-            }
-            None => remaining_batches
-                .iter()
-                .position(|(queue_type, _)| *queue_type == QueueType::Transfer)?,
-        };
+    for _ in 0..remaining_batches.len() {
+        let semaphore = find_pending_wait(&remaining_batches[index][0], semaphores)?;
+        cyclic_semaphore = Some(semaphore);
+        index = remaining_batches.iter().position(|batches| {
+            batches.iter().any(|batch| {
+                batch.recorded
+                    && batch
+                        .signal_semaphores
+                        .iter()
+                        .any(|signal| signal.semaphore == semaphore)
+            })
+        })?;
     }
     cyclic_semaphore
 }
@@ -281,6 +262,7 @@ mod tests {
             recorded: true,
             wait_semaphores: semaphores(waits),
             signal_semaphores: semaphores(signals),
+            ownership_semaphore: None,
         }
     }
 
@@ -306,21 +288,20 @@ mod tests {
         empty.recorded = false;
         let submissions = create_submissions(
             &[
-                (QueueType::Graphics, &[batch(2, &[], &[])]),
                 (QueueType::Transfer, &[batch(1, &[], &[])]),
                 (QueueType::Transfer, &[empty]),
+                (QueueType::Graphics, &[batch(2, &[], &[])]),
                 (QueueType::Compute, &[batch(3, &[], &[])]),
             ],
             &batch(4, &[], &[]),
-            true,
             None,
         );
         assert_eq!(
             order(&submissions),
             [
                 (QueueType::Transfer, vec![1]),
-                (QueueType::Compute, vec![3]),
                 (QueueType::Graphics, vec![2, 4]),
+                (QueueType::Compute, vec![3]),
             ]
         );
     }
@@ -339,7 +320,6 @@ mod tests {
                 ),
             ],
             &batch(5, &[3], &[]),
-            false,
             None,
         );
         assert_eq!(
@@ -368,7 +348,6 @@ mod tests {
                 (QueueType::Graphics, &[batch(2, &[], &[1])]),
             ],
             &batch(3, &[], &[]),
-            false,
             None,
         );
         assert_eq!(
@@ -386,7 +365,6 @@ mod tests {
         let submissions = create_submissions(
             &[(QueueType::Compute, &[batch(1, &[1], &[])])],
             &batch(2, &[2], &[]),
-            false,
             Some(&debugger),
         );
         assert_eq!(
@@ -413,7 +391,6 @@ mod tests {
                 &[batch(1, &[], &[1, 2]), batch(2, &[2], &[])],
             )],
             &batch(3, &[], &[]),
-            false,
             Some(&debugger),
         );
         assert_eq!(submissions[0].signal_semaphores, [Semaphore::from_raw(2)]);
@@ -430,43 +407,20 @@ mod tests {
                 (QueueType::Compute, &[batch(3, &[2], &[1, 3])]),
             ],
             &batch(4, &[], &[]),
-            false,
             Some(&debugger),
         );
         assert_eq!(debugger.logs().len(), 1);
         assert_eq!(
             order(&submissions),
             [
+                (QueueType::Transfer, vec![2]),
                 (QueueType::Compute, vec![3]),
                 (QueueType::Graphics, vec![1, 4]),
-                (QueueType::Transfer, vec![2]),
             ]
         );
         assert!(submissions[0].wait_semaphores.is_empty());
-        assert_eq!(submissions[1].wait_semaphores, [Semaphore::from_raw(3)]);
-        assert_eq!(submissions[2].wait_semaphores, [Semaphore::from_raw(1)]);
-        assert!(submissions[2].signal_semaphores.is_empty());
-    }
-
-    #[test]
-    fn test_transfer_waiting_for_graphics() {
-        let debugger = Debugger::default();
-        let submissions = create_submissions(
-            &[
-                (QueueType::Transfer, &[batch(1, &[1], &[])]),
-                (QueueType::Graphics, &[batch(2, &[], &[1])]),
-            ],
-            &batch(3, &[], &[]),
-            true,
-            Some(&debugger),
-        );
-        assert_eq!(debugger.logs().len(), 1);
-        assert_eq!(
-            order(&submissions),
-            [
-                (QueueType::Transfer, vec![1]),
-                (QueueType::Graphics, vec![2, 3]),
-            ]
-        );
+        assert_eq!(submissions[1].wait_semaphores, [Semaphore::from_raw(2)]);
+        assert_eq!(submissions[1].signal_semaphores, [Semaphore::from_raw(3)]);
+        assert_eq!(submissions[2].wait_semaphores, [Semaphore::from_raw(3)]);
     }
 }

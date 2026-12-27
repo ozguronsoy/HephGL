@@ -25,6 +25,9 @@ pub(super) struct CommandBatch {
     pub(super) wait_semaphores: Vec<VulkanSemaphore>,
     /// The semaphores the batch signals after its commands are executed.
     pub(super) signal_semaphores: Vec<VulkanSemaphore>,
+    /// The semaphore a transfer batch signals when it releases the ownership of its textures to
+    /// the graphics queue, or `None` if it hasn't been needed yet.
+    pub(super) ownership_semaphore: Option<VulkanSemaphore>,
     /// Indicates whether any command has been recorded in the batch.
     pub(super) recorded: bool,
 }
@@ -140,6 +143,7 @@ impl ThreadContextBase {
             command_buffer: unsafe { logical_device.allocate_command_buffers(&alloc_info)?[0] },
             wait_semaphores: Vec::new(),
             signal_semaphores: Vec::new(),
+            ownership_semaphore: None,
             recorded: false,
         });
         Ok(())
@@ -377,6 +381,41 @@ impl VulkanRenderer {
         Ok(())
     }
 
+    /// Makes the current graphics batch of the thread wait until its current transfer batch
+    /// releases the ownership of the textures it created.
+    pub(super) fn wait_texture_ownership(
+        &self,
+        logical_device: &ash::Device,
+        transfer_context: &mut TransferThreadContext,
+        graphics_context: &mut GraphicsThreadContext,
+    ) -> Result<()> {
+        let transfer_batch = transfer_context.base.command_batch_mut();
+        let semaphore = match &transfer_batch.ownership_semaphore {
+            Some(semaphore) => semaphore.clone(),
+            None => {
+                let create_info = ash::vk::SemaphoreCreateInfo::default();
+                transfer_batch
+                    .ownership_semaphore
+                    .insert(VulkanSemaphore::new(self.id, unsafe {
+                        logical_device.create_semaphore(&create_info, None)?
+                    }))
+                    .clone()
+            }
+        };
+        // If the batch already signals the semaphore, an earlier graphics command waits for it, and
+        // everything recorded after that command waits too.
+        if semaphore.try_signal() {
+            let _ = semaphore.try_wait();
+            transfer_batch.signal_semaphores.push(semaphore.clone());
+            graphics_context
+                .base
+                .command_batch_mut()
+                .wait_semaphores
+                .push(semaphore);
+        }
+        Ok(())
+    }
+
     /// Creates a command buffer for the current thread of each frame.
     pub(super) fn create_command_buffers(&self) -> Result<()> {
         self.destroy_command_buffers()?;
@@ -529,6 +568,9 @@ impl VulkanRenderer {
             for mut command_batch in thread_context.command_batches.drain(..) {
                 command_batch.reset_semaphores();
                 unsafe {
+                    if let Some(semaphore) = command_batch.ownership_semaphore {
+                        logical_device.destroy_semaphore(semaphore.semaphore, None);
+                    }
                     logical_device.free_command_buffers(
                         thread_context.command_pool,
                         &[command_batch.command_buffer],

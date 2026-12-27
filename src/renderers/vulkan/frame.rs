@@ -57,9 +57,6 @@ pub(super) struct GraphicsFrame {
 pub(super) struct TransferFrame {
     /// The base frame resources.
     pub(super) base: FrameBase<TransferThreadContext>,
-    /// The binary semaphore signaled by the transfer submission and waited by the graphics
-    /// submission, or `None` when the transfer and graphics queues are the same queue.
-    pub(super) semaphore: Option<ash::vk::Semaphore>,
 }
 
 /// Provides access to the base resources of a queue's frame.

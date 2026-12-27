@@ -1481,7 +1481,7 @@ impl Renderer for VulkanRenderer {
                 );
             }
 
-            let current_frame = unsafe {
+            let graphics_frame = unsafe {
                 &mut *device_context.graphics_queue_context.frames
                     [device_context.current_frame_index.get()]
                 .base
@@ -1494,11 +1494,11 @@ impl Renderer for VulkanRenderer {
             Self::end_rendering(
                 &device_context.logical_device,
                 rendering.as_ref(),
-                current_frame,
+                graphics_frame,
                 self.settings.array_layer_count(),
                 device_context.sampling_stages,
             )?;
-            command_buffer = current_frame.base.command_buffer();
+            command_buffer = graphics_frame.base.command_buffer();
             unsafe {
                 device_context.logical_device.cmd_pipeline_barrier(
                     command_buffer,
@@ -1512,7 +1512,12 @@ impl Renderer for VulkanRenderer {
                     )),
                 );
             }
-            current_frame.base.command_batch_mut().recorded = true;
+            self.wait_texture_ownership(
+                &device_context.logical_device,
+                current_frame,
+                graphics_frame,
+            )?;
+            graphics_frame.base.command_batch_mut().recorded = true;
         }
 
         if generate_mip_levels {
@@ -2655,37 +2660,13 @@ impl Renderer for VulkanRenderer {
                 }
             }
 
-            let transfer_semaphore = device_context.transfer_queue_context.frames
-                [device_context.current_frame_index.get()]
-            .semaphore;
             let present_batch =
                 present_batch.ok_or(Error::invalid_operation("Device is not set."))?;
             let mut thread_batches = transfer_batches;
             thread_batches.append(&mut graphics_batches);
             thread_batches.append(&mut compute_batches);
-            let mut submissions = create_submissions(
-                &thread_batches,
-                present_batch,
-                transfer_semaphore.is_some(),
-                debugger,
-            );
+            let mut submissions = create_submissions(&thread_batches, present_batch, debugger);
 
-            if let Some(transfer_semaphore) = transfer_semaphore
-                && let Some(submission) = submissions
-                    .iter_mut()
-                    .rfind(|submission| submission.queue_type() == QueueType::Transfer)
-            {
-                submission.add_signal_semaphore(transfer_semaphore);
-                if let Some(submission) = submissions
-                    .iter_mut()
-                    .find(|submission| submission.queue_type() == QueueType::Graphics)
-                {
-                    submission.add_wait_semaphore(
-                        transfer_semaphore,
-                        ash::vk::PipelineStageFlags::ALL_COMMANDS,
-                    );
-                }
-            }
             if present
                 && let Some(submission) = submissions
                     .iter_mut()
