@@ -204,6 +204,15 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     versioned_test_suite,
                     test_reject_pipeline_use_from_previous_device
                 ),
+                create_trial!(versioned_test_suite, test_reject_semaphore_use_after_free),
+                create_trial!(
+                    versioned_test_suite,
+                    test_reject_semaphore_use_in_other_renderer
+                ),
+                create_trial!(
+                    versioned_test_suite,
+                    test_reject_semaphore_use_from_previous_device
+                ),
                 create_trial!(versioned_test_suite, test_begin_twice),
                 create_trial!(versioned_test_suite, test_end_without_begin),
                 create_trial!(
@@ -272,6 +281,11 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     test_multi_threaded_compute_other,
                     skip_other_device_tests
                 ),
+                create_trial!(versioned_test_suite, test_semaphores_across_queues),
+                create_trial!(versioned_test_suite, test_semaphores_across_workers),
+                create_trial!(versioned_test_suite, test_reusing_semaphore),
+                create_trial!(versioned_test_suite, test_semaphore_without_signal),
+                create_trial!(versioned_test_suite, test_cyclic_semaphores),
                 create_trial!(versioned_test_suite, test_render_static_shapes),
                 create_trial!(versioned_test_suite, test_render_dynamic_cubes),
                 create_trial!(versioned_test_suite, test_render_texture),
