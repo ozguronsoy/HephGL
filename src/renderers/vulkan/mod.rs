@@ -2663,8 +2663,12 @@ impl Renderer for VulkanRenderer {
             let mut thread_batches = transfer_batches;
             thread_batches.append(&mut graphics_batches);
             thread_batches.append(&mut compute_batches);
-            let mut submissions =
-                create_submissions(&thread_batches, present_batch, transfer_semaphore.is_some())?;
+            let mut submissions = create_submissions(
+                &thread_batches,
+                present_batch,
+                transfer_semaphore.is_some(),
+                debugger,
+            );
 
             if let Some(transfer_semaphore) = transfer_semaphore
                 && let Some(submission) = submissions
