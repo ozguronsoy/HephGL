@@ -1,7 +1,9 @@
 mod fence;
+mod semaphore;
 mod timeline_semaphore;
 
 use ash::vk::{Queue, SemaphoreCreateInfo, SubmitInfo};
+pub use semaphore::*;
 
 use crate::{
     Error, Result,

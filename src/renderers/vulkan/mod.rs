@@ -45,8 +45,8 @@ use crate::{
     renderers::{
         BufferUsage, DISPLAY_TEXTURE_FORMAT, FeatureRequest, GraphicsCommandArgs,
         InitializeOptions, Renderer, RendererCanvas, RendererComputePipeline,
-        RendererGraphicsPipeline, RendererPipeline, RendererResource, RendererWorker,
-        ResourceBinding, Settings,
+        RendererGraphicsPipeline, RendererPipeline, RendererResource, RendererSemaphore,
+        RendererWorker, ResourceBinding, Settings,
         canvas::CanvasOptions,
         debug::Debugger,
         downcast_mut, downcast_ref,
@@ -71,6 +71,7 @@ use crate::{
             rendering::VulkanRendering,
             resources::{DescriptorSetCache, VulkanBuffer, VulkanSampler, VulkanTexture},
             swapchain::SwapchainContext,
+            sync::VulkanSemaphore,
             thread::{
                 ComputeThreadContext, GraphicsThreadContext, TransferThreadContext,
                 VulkanThreadContext,
@@ -962,6 +963,44 @@ impl Renderer for VulkanRenderer {
 
     fn spawn_worker(&self) -> Box<dyn RendererWorker + '_> {
         Box::new(VulkanWorker::new(self))
+    }
+
+    fn create_semaphore(&self) -> Result<Box<dyn RendererSemaphore>> {
+        let device_context = self
+            .device_context
+            .as_ref()
+            .ok_or(Error::invalid_operation("Device is not set."))?;
+        let create_info = ash::vk::SemaphoreCreateInfo::default();
+        Ok(Box::new(VulkanSemaphore::new(self.id, unsafe {
+            device_context
+                .logical_device
+                .create_semaphore(&create_info, None)?
+        })))
+    }
+
+    fn destroy_semaphore(&self, semaphore: &mut dyn RendererSemaphore) -> Result<()> {
+        let semaphore = downcast_mut::<VulkanSemaphore>(semaphore)?;
+        if semaphore.renderer_id != self.id {
+            return Err(Error::invalid_argument(
+                "Cannot destroy a semaphore created by another renderer or old device.",
+            ));
+        }
+        if !semaphore.is_allocated() {
+            return Err(Error::invalid_argument(
+                "Semaphore has already been destroyed.",
+            ));
+        }
+        let device_context = self
+            .device_context
+            .as_ref()
+            .ok_or(Error::invalid_operation("Device is not set."))?;
+        unsafe {
+            device_context
+                .logical_device
+                .destroy_semaphore(semaphore.semaphore, None)
+        };
+        semaphore.semaphore = ash::vk::Semaphore::null();
+        Ok(())
     }
 
     fn create_buffer(&self, size: usize, usage: BufferUsage) -> Result<Box<dyn RendererBuffer>> {

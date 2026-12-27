@@ -6,6 +6,7 @@ mod id;
 mod pipeline;
 mod resources;
 mod settings;
+mod sync;
 mod thread_context;
 mod version;
 #[cfg(feature = "vulkan")]
@@ -14,7 +15,8 @@ pub mod vulkan;
 use std::any::{Any, type_name};
 
 pub use crate::renderers::{
-    canvas::*, command::*, concurrency::*, pipeline::*, resources::*, settings::*, version::*,
+    canvas::*, command::*, concurrency::*, pipeline::*, resources::*, settings::*, sync::*,
+    version::*,
 };
 use crate::{
     Error, Result, graphics_device::GraphicsDevice, renderers::debug::Debugger, shader::Shader,
@@ -103,6 +105,9 @@ pub trait Renderer: Any {
 
     /// Creates a worker that executes tasks on a separate thread.
     fn spawn_worker(&self) -> Box<dyn RendererWorker + '_>;
+
+    fn create_semaphore(&self) -> Result<Box<dyn RendererSemaphore>>;
+    fn destroy_semaphore(&self, semaphore: &mut dyn RendererSemaphore) -> Result<()>;
 
     /// Allocates a new buffer on the GPU with the specified size and usage.
     fn create_buffer(&self, size: usize, usage: BufferUsage) -> Result<Box<dyn RendererBuffer>>;

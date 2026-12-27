@@ -17,6 +17,7 @@ use crate::{
         vulkan::{
             VulkanBuffer, VulkanColorCanvas, VulkanComputePipeline, VulkanDepthCanvas,
             VulkanGraphicsPipeline, VulkanRenderer, VulkanSampler, VulkanTexture,
+            sync::VulkanSemaphore,
         },
     },
 };
@@ -105,6 +106,9 @@ impl DebugWriter for VulkanDebugWriter {
             }
             set(&self.device, &c_name, canvas.texture.image)?;
             set(&self.device, &c_name, canvas.texture.image_view)?;
+        } else if let Ok(semaphore) = downcast_ref::<VulkanSemaphore>(object) {
+            validate_renderer_id(semaphore.renderer_id)?;
+            set(&self.device, &c_name, semaphore.semaphore)?;
         } else {
             return Err(Error::invalid_argument(
                 "Provided object is not a Vulkan debug object.",
