@@ -9,7 +9,7 @@ use crate::{
     Error, Result,
     renderers::vulkan::{
         THREAD_CONTEXT_INDEX, VulkanRenderer, descriptor_pool::DescriptorPoolManager,
-        frame::VulkanFrame, queue::QueueContext, resources::VulkanBuffer,
+        frame::VulkanFrame, queue::QueueContext, resources::VulkanBuffer, sync::VulkanSemaphore,
     },
 };
 
@@ -17,6 +17,10 @@ use crate::{
 pub(super) struct CommandBatch {
     /// The buffer used to record the commands of the batch.
     pub(super) command_buffer: CommandBuffer,
+    /// The semaphores the batch waits for before its commands are executed.
+    pub(super) wait_semaphores: Vec<VulkanSemaphore>,
+    /// The semaphores the batch signals after its commands are executed.
+    pub(super) signal_semaphores: Vec<VulkanSemaphore>,
     /// Indicates whether any command has been recorded in the batch.
     pub(super) recorded: bool,
 }
@@ -130,9 +134,23 @@ impl ThreadContextBase {
             .command_buffer_count(1);
         self.command_batches.push(CommandBatch {
             command_buffer: unsafe { logical_device.allocate_command_buffers(&alloc_info)?[0] },
+            wait_semaphores: Vec::new(),
+            signal_semaphores: Vec::new(),
             recorded: false,
         });
         Ok(())
+    }
+}
+
+impl CommandBatch {
+    /// Removes the semaphores from the batch and allows them to be used again.
+    pub(super) fn reset_semaphores(&mut self) {
+        for semaphore in self.wait_semaphores.drain(..) {
+            semaphore.reset_wait();
+        }
+        for semaphore in self.signal_semaphores.drain(..) {
+            semaphore.reset_signal();
+        }
     }
 }
 
@@ -460,7 +478,8 @@ impl VulkanRenderer {
                     .get()
             }
             .base_mut();
-            for command_batch in thread_context.command_batches.drain(..) {
+            for mut command_batch in thread_context.command_batches.drain(..) {
+                command_batch.reset_semaphores();
                 unsafe {
                     logical_device.free_command_buffers(
                         thread_context.command_pool,

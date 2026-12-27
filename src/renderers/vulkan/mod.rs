@@ -2322,7 +2322,11 @@ impl Renderer for VulkanRenderer {
                     current_frame.transfer_buffers.clear();
                 }
             }
-            current_frame.base_mut().command_batch_index = 0;
+            let base = current_frame.base_mut();
+            for command_batch in &mut base.command_batches[..=base.command_batch_index] {
+                command_batch.reset_semaphores();
+            }
+            base.command_batch_index = 0;
             VulkanRenderer::begin_command_batch(logical_device, current_frame)
         }
         begin_queue(
