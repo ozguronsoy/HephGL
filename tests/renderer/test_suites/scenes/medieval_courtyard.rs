@@ -474,6 +474,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             }
         }
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
         drop(meshes);
 
         let distance = |draw: &Draw| draw.center.distance(camera.position);

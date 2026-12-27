@@ -222,6 +222,7 @@ fn example(
         .unwrap();
 
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
 
     let matrices = [
         model.to_cols_array(),

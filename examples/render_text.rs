@@ -192,6 +192,7 @@ fn example(
         )
         .unwrap();
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
 
     let camera = Camera::new(Projection::Perspective {
         vertical_fov: std::f32::consts::FRAC_PI_3,

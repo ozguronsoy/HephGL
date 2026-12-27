@@ -443,6 +443,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             &[]
         ));
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
 
         heph_expect_success!(renderer.begin_frame());
         heph_expect_success!(renderer.clear(DISPLAY_CANVAS, [0.0, 0.0, 0.0]));
@@ -938,6 +939,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             &[]
         ));
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
 
         let camera = Camera::new(Projection::Perspective {
             vertical_fov: std::f32::consts::FRAC_PI_3,
@@ -1311,6 +1313,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             .collect();
 
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
 
         let mut uniform_buffers = Vec::with_capacity(settings.frames_in_flight);
         for _ in 0..settings.frames_in_flight {
@@ -1628,6 +1631,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
         ));
 
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
 
         let matrices = [
             model.to_cols_array(),
@@ -2000,6 +2004,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             .collect();
 
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
 
         let model = heph_expect_success!(transform.matrix());
         let matrices = [
@@ -2439,6 +2444,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             .collect();
 
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
 
         let mut uniform_buffers = Vec::with_capacity(settings.frames_in_flight);
         for _ in 0..settings.frames_in_flight {
@@ -2969,6 +2975,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             .collect();
 
         heph_expect_success!(renderer.end_frame());
+        heph_expect_success!(renderer.wait_idle());
 
         let mut uniform_buffers = Vec::with_capacity(settings.frames_in_flight);
         for _ in 0..settings.frames_in_flight {

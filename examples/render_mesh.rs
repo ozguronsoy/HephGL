@@ -235,6 +235,7 @@ fn example(
     }
 
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
 
     let mut uniform_buffers = Vec::with_capacity(settings.frames_in_flight);
     for _ in 0..settings.frames_in_flight {

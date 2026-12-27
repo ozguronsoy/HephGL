@@ -234,6 +234,8 @@ fn example(
         )
         .unwrap();
     renderer.end_frame().unwrap();
+    // Make sure the textures are uploaded before rendering with them.
+    renderer.wait_idle().unwrap();
 
     // Render the displaced spheres with the color, ARM, and normal maps applied.
     renderer.begin_frame().unwrap();

@@ -479,6 +479,7 @@ fn example(
         }
     }
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
     drop(meshes);
 
     // Blended parts are drawn last, from back to front, so each one blends with everything behind
