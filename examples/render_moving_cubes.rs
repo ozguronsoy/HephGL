@@ -151,6 +151,8 @@ fn example(
                     draw_count: INDICES.len() as u32,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
         renderer
@@ -164,6 +166,8 @@ fn example(
                     draw_count: INDICES.len() as u32,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
 

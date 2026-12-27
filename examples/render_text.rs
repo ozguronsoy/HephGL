@@ -187,9 +187,12 @@ fn example(
                 mip_level_count: 1,
             },
             font.atlas_data(),
+            &[],
+            &[],
         )
         .unwrap();
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
 
     let camera = Camera::new(Projection::Perspective {
         vertical_fov: std::f32::consts::FRAC_PI_3,
@@ -277,6 +280,8 @@ fn example(
                     draw_count: screen_vertices.len() as u32,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
         renderer
@@ -290,6 +295,8 @@ fn example(
                     draw_count: world_vertices.len() as u32,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
         renderer
@@ -303,6 +310,8 @@ fn example(
                     draw_count: extruded_vertices.len() as u32,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
 

@@ -175,6 +175,8 @@ fn example(
                             ),
                         },
                         image.as_raw(),
+                        &[],
+                        &[],
                     )
                     .unwrap()
             });
@@ -233,6 +235,7 @@ fn example(
     }
 
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
 
     let mut uniform_buffers = Vec::with_capacity(settings.frames_in_flight);
     for _ in 0..settings.frames_in_flight {
@@ -311,6 +314,8 @@ fn example(
                         draw_count: *index_count,
                         instance_count: 1,
                     },
+                    &[],
+                    &[],
                 )
                 .unwrap();
         }

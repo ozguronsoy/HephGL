@@ -6,6 +6,7 @@ pub mod pipeline;
 pub mod render;
 pub mod resources;
 pub mod scenes;
+pub mod semaphores;
 pub mod setup;
 
 use std::sync::{LazyLock, Mutex};

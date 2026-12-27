@@ -148,6 +148,24 @@ impl Debugger {
         }
     }
 
+    /// Removes the current thread's `Ended` labels that have begun in the target with the provided
+    /// hash, and sets the state of the `Begun` ones to `Idle` so they begin again in the next
+    /// target. Returns how many labels were removed or set to `Idle`.
+    pub(super) fn suspend_labels(&self, target_hash: u64) -> usize {
+        let mut count = self.end_labels(target_hash);
+        if let Ok(mut labels) = self.labels.lock()
+            && let Some(labels) = labels.get_mut(&std::thread::current().id())
+        {
+            for label in labels.iter_mut().filter(|label| {
+                label.state == DebugLabelState::Begun && label.target_hash == target_hash
+            }) {
+                label.state = DebugLabelState::Idle;
+                count += 1;
+            }
+        }
+        count
+    }
+
     /// Removes the labels of the current thread.
     pub(super) fn clear_labels(&self) {
         let _ = self
@@ -282,6 +300,24 @@ mod tests {
         assert!(debugger.pop_label().is_ok());
         assert_eq!(debugger.end_labels(GRAPHICS), 1);
         assert!(debugger.has_labels());
+        assert_eq!(debugger.end_labels(COMPUTE), 1);
+        assert!(!debugger.has_labels());
+
+        assert!(debugger.push_label("Ship").is_ok());
+        assert_eq!(debugger.begin_labels(GRAPHICS), ["Ship"]);
+        assert!(debugger.push_label("Cannon").is_ok());
+        assert_eq!(debugger.begin_labels(COMPUTE), ["Cannon"]);
+        assert!(debugger.push_label("Deck").is_ok());
+        assert!(debugger.push_label("Sails").is_ok());
+        assert_eq!(debugger.begin_labels(GRAPHICS), ["Deck", "Sails"]);
+        assert!(debugger.pop_label().is_ok());
+        assert_eq!(debugger.suspend_labels(GRAPHICS), 3);
+        assert_eq!(debugger.suspend_labels(GRAPHICS), 0);
+        assert_eq!(debugger.begin_labels(GRAPHICS), ["Ship", "Deck"]);
+        assert!(debugger.pop_label().is_ok());
+        assert!(debugger.pop_label().is_ok());
+        assert!(debugger.pop_label().is_ok());
+        assert_eq!(debugger.end_labels(GRAPHICS), 2);
         assert_eq!(debugger.end_labels(COMPUTE), 1);
         assert!(!debugger.has_labels());
 

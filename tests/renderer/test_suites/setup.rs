@@ -348,7 +348,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     format: TextureFormat::Rgba8Unorm,
                     mip_level_count: 1,
                 },
-                &[0; 4]
+                &[0; 4],
+                &[],
+                &[]
             ));
             let mut color_canvas = heph_expect_success!(renderer.create_canvas(&CanvasOptions {
                 width: 64,
@@ -365,6 +367,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             heph_expect_success!(renderer.wait_idle());
             let mut sampler =
                 heph_expect_success!(renderer.create_sampler(&SamplerOptions::default()));
+            let mut semaphore = heph_expect_success!(renderer.create_semaphore());
             let compute_shader =
                 heph_expect_success!(Shader::from_file(format!("{SHADERS_DIR}/addition.spv")));
             let mut compute_pipeline =
@@ -384,6 +387,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 heph_expect_success!(debugger.set_object_name(buffer.as_ref(), "Buffer"));
                 heph_expect_success!(debugger.set_object_name(texture.as_ref(), "Texture"));
                 heph_expect_success!(debugger.set_object_name(sampler.as_ref(), "Sampler"));
+                heph_expect_success!(debugger.set_object_name(semaphore.as_ref(), "Semaphore"));
                 heph_expect_success!(
                     debugger.set_object_name(compute_pipeline.as_ref(), "Compute Pipeline")
                 );
@@ -410,6 +414,7 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
             heph_expect_success!(renderer.destroy_buffer(buffer.as_mut()));
             heph_expect_success!(renderer.destroy_texture(texture.as_mut()));
             heph_expect_success!(renderer.destroy_sampler(sampler.as_mut()));
+            heph_expect_success!(renderer.destroy_semaphore(semaphore.as_mut()));
             heph_expect_success!(renderer.destroy_compute_pipeline(compute_pipeline.as_mut()));
             heph_expect_success!(renderer.destroy_graphics_pipeline(graphics_pipeline.as_mut()));
             heph_expect_success!(renderer.destroy_canvas(color_canvas.as_mut()));
@@ -428,6 +433,10 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 );
                 heph_expect_err!(
                     debugger.set_object_name(sampler.as_ref(), "Sampler"),
+                    Error::InvalidArgument(_)
+                );
+                heph_expect_err!(
+                    debugger.set_object_name(semaphore.as_ref(), "Semaphore"),
                     Error::InvalidArgument(_)
                 );
                 heph_expect_err!(
@@ -508,7 +517,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                     format: TextureFormat::Rgba8Unorm,
                     mip_level_count: 3,
                 },
-                &[0; 64]
+                &[0; 64],
+                &[],
+                &[]
             ));
             let mut canvas = heph_expect_success!(renderer.create_canvas(&CanvasOptions {
                 width: 64,
@@ -529,7 +540,9 @@ impl<TestRenderer: Renderer> RendererTests<TestRenderer> {
                 heph_expect_success!(renderer.record_compute_command(
                     compute_pipeline.as_mut(),
                     &[&bindings],
-                    (1, 1, 1)
+                    (1, 1, 1),
+                    &[],
+                    &[]
                 ));
                 pop_label(&renderer);
             }

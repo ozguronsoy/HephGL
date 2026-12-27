@@ -153,6 +153,8 @@ fn example(
                 },
             },
             image.as_raw(),
+            &[],
+            &[],
         )
         .unwrap();
     // The dragon mesh does not have arm and normal textures.
@@ -165,6 +167,8 @@ fn example(
                 mip_level_count: 1,
             },
             &[255, 255, 255, 255],
+            &[],
+            &[],
         )
         .unwrap();
     let mut normal_texture = renderer
@@ -176,6 +180,8 @@ fn example(
                 mip_level_count: 1,
             },
             &[128, 128, 255, 255],
+            &[],
+            &[],
         )
         .unwrap();
 
@@ -216,6 +222,7 @@ fn example(
         .unwrap();
 
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
 
     let matrices = [
         model.to_cols_array(),
@@ -317,6 +324,8 @@ fn example(
                     draw_count: indices.len() as u32,
                     instance_count: 1,
                 },
+                &[],
+                &[],
             )
             .unwrap();
 

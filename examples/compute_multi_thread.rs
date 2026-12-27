@@ -105,7 +105,7 @@ fn addition_task(
         ResourceBinding::buffer(1, param.buffer_b.as_ref(), 0, param.buffer_b.size()),
         ResourceBinding::buffer(2, param.buffer_c.as_ref(), 0, param.buffer_c.size()),
     ];
-    renderer.record_compute_command(param.pipeline.as_mut(), &[&bindings], (1, 1, 1))?;
+    renderer.record_compute_command(param.pipeline.as_mut(), &[&bindings], (1, 1, 1), &[], &[])?;
 
     Ok(None)
 }

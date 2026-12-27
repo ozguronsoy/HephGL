@@ -53,6 +53,8 @@ fn example(
                 draw_count: VERTEX_COUNT,
                 instance_count: INSTANCE_COUNT,
             },
+            &[],
+            &[],
         )
         .unwrap();
 

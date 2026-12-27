@@ -584,7 +584,7 @@ impl VulkanRenderer {
         if thread_context.render_target_images.is_empty() {
             return Ok(());
         }
-        let command_buffer = thread_context.base.command_buffer;
+        let command_buffer = thread_context.base.command_buffer();
         let aspect_mask = thread_context.render_target_aspect_mask;
         rendering.end(device, command_buffer)?;
         let (old_layout, src_access_mask, src_stage_mask) = match aspect_mask {

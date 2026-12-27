@@ -17,6 +17,7 @@ use crate::{
         vulkan::{
             VulkanBuffer, VulkanColorCanvas, VulkanComputePipeline, VulkanDepthCanvas,
             VulkanGraphicsPipeline, VulkanRenderer, VulkanSampler, VulkanTexture,
+            sync::VulkanSemaphore,
         },
     },
 };
@@ -105,6 +106,9 @@ impl DebugWriter for VulkanDebugWriter {
             }
             set(&self.device, &c_name, canvas.texture.image)?;
             set(&self.device, &c_name, canvas.texture.image_view)?;
+        } else if let Ok(semaphore) = downcast_ref::<VulkanSemaphore>(object) {
+            validate_renderer_id(semaphore.renderer_id)?;
+            set(&self.device, &c_name, semaphore.semaphore)?;
         } else {
             return Err(Error::invalid_argument(
                 "Provided object is not a Vulkan debug object.",
@@ -179,8 +183,33 @@ impl VulkanRenderer {
         let mut hasher = DefaultHasher::new();
         command_buffer.hash(&mut hasher);
         let count = debugger.end_labels(hasher.finish());
+        Self::write_end_labels(debugger, command_buffer, count)?;
+        Ok(count != 0)
+    }
+
+    /// Ends all labels that have begun in the command buffer if a debugger is attached. The ones
+    /// that aren't popped begin again with the next command.
+    pub(super) fn suspend_labels(
+        debugger: Option<&Debugger>,
+        command_buffer: ash::vk::CommandBuffer,
+    ) -> Result<()> {
+        let Some(debugger) = debugger else {
+            return Ok(());
+        };
+        let mut hasher = DefaultHasher::new();
+        command_buffer.hash(&mut hasher);
+        let count = debugger.suspend_labels(hasher.finish());
+        Self::write_end_labels(debugger, command_buffer, count)
+    }
+
+    /// Records the commands that end the last `count` labels of the command buffer.
+    fn write_end_labels(
+        debugger: &Debugger,
+        command_buffer: ash::vk::CommandBuffer,
+        count: usize,
+    ) -> Result<()> {
         if count == 0 {
-            return Ok(false);
+            return Ok(());
         }
         let writer = debugger.writer()?;
         let Some(writer) = writer.as_ref() else {
@@ -191,7 +220,7 @@ impl VulkanRenderer {
         for _ in 0..count {
             unsafe { writer.device.cmd_end_debug_utils_label(command_buffer) };
         }
-        Ok(true)
+        Ok(())
     }
 
     /// Validates whether all labels have been popped.

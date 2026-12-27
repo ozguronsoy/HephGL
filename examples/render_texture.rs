@@ -189,6 +189,8 @@ fn example(
                 mip_level_count: TextureOptions::max_mip_level_count(image.width(), image.height()),
             },
             image.as_raw(),
+            &[],
+            &[],
         )
         .unwrap();
     let mut arm_texture = renderer
@@ -200,6 +202,8 @@ fn example(
                 mip_level_count: TextureOptions::max_mip_level_count(arm.width(), arm.height()),
             },
             arm.as_raw(),
+            &[],
+            &[],
         )
         .unwrap();
     let mut normal_texture = renderer
@@ -211,6 +215,8 @@ fn example(
                 mip_level_count: TextureOptions::max_mip_level_count(image.width(), image.height()),
             },
             normal.as_raw(),
+            &[],
+            &[],
         )
         .unwrap();
     // The height map is only sampled at its full resolution, so it does not need mipmaps.
@@ -223,9 +229,13 @@ fn example(
                 mip_level_count: 1,
             },
             bytemuck::cast_slice(displacement.as_raw()),
+            &[],
+            &[],
         )
         .unwrap();
     renderer.end_frame().unwrap();
+    // Make sure the textures are uploaded before rendering with them.
+    renderer.wait_idle().unwrap();
 
     // Render the displaced spheres with the color, ARM, and normal maps applied.
     renderer.begin_frame().unwrap();
@@ -255,6 +265,8 @@ fn example(
                 draw_count: vertex_count as u32,
                 instance_count: 1,
             },
+            &[],
+            &[],
         )
         .unwrap();
     renderer.end_frame().unwrap();

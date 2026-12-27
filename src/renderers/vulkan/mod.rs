@@ -11,6 +11,7 @@ mod queue;
 mod rendering;
 mod resources;
 mod settings;
+mod submission;
 mod swapchain;
 mod sync;
 mod thread;
@@ -30,12 +31,12 @@ use std::{
 };
 
 use ash::vk::{
-    ApplicationInfo, BufferCreateInfo, BufferUsageFlags, CommandBufferBeginInfo,
-    CommandBufferUsageFlags, ComputePipelineCreateInfo, DescriptorSetLayoutBinding,
-    DescriptorSetLayoutCreateInfo, DeviceCreateInfo, DeviceQueueCreateInfo, InstanceCreateInfo,
-    MemoryHeapFlags, PhysicalDeviceFeatures2, PhysicalDeviceType, PipelineBindPoint, PipelineCache,
-    PipelineLayoutCreateInfo, PipelineShaderStageCreateInfo, QueueFlags, ShaderModuleCreateInfo,
-    StructureType, SubmitInfo, SurfaceKHR, SwapchainKHR,
+    ApplicationInfo, BufferCreateInfo, BufferUsageFlags, ComputePipelineCreateInfo,
+    DescriptorSetLayoutBinding, DescriptorSetLayoutCreateInfo, DeviceCreateInfo,
+    DeviceQueueCreateInfo, InstanceCreateInfo, MemoryHeapFlags, PhysicalDeviceFeatures2,
+    PhysicalDeviceType, PipelineBindPoint, PipelineCache, PipelineLayoutCreateInfo,
+    PipelineShaderStageCreateInfo, QueueFlags, ShaderModuleCreateInfo, StructureType, SubmitInfo,
+    SurfaceKHR, SwapchainKHR,
 };
 use vk_mem::Alloc;
 
@@ -45,8 +46,8 @@ use crate::{
     renderers::{
         BufferUsage, DISPLAY_TEXTURE_FORMAT, FeatureRequest, GraphicsCommandArgs,
         InitializeOptions, Renderer, RendererCanvas, RendererComputePipeline,
-        RendererGraphicsPipeline, RendererPipeline, RendererResource, RendererWorker,
-        ResourceBinding, Settings,
+        RendererGraphicsPipeline, RendererPipeline, RendererResource, RendererSemaphore,
+        RendererWorker, ResourceBinding, Settings,
         canvas::CanvasOptions,
         debug::Debugger,
         downcast_mut, downcast_ref,
@@ -70,10 +71,11 @@ use crate::{
             queue::QueueContext,
             rendering::VulkanRendering,
             resources::{DescriptorSetCache, VulkanBuffer, VulkanSampler, VulkanTexture},
+            submission::{QueueType, Submission, create_submissions},
             swapchain::SwapchainContext,
+            sync::VulkanSemaphore,
             thread::{
-                ComputeThreadContext, GraphicsThreadContext, TransferThreadContext,
-                VulkanThreadContext,
+                CommandBatch, GraphicsThreadContext, TransferThreadContext, VulkanThreadContext,
             },
             version::VulkanApiVersion,
         },
@@ -964,6 +966,44 @@ impl Renderer for VulkanRenderer {
         Box::new(VulkanWorker::new(self))
     }
 
+    fn create_semaphore(&self) -> Result<Box<dyn RendererSemaphore>> {
+        let device_context = self
+            .device_context
+            .as_ref()
+            .ok_or(Error::invalid_operation("Device is not set."))?;
+        let create_info = ash::vk::SemaphoreCreateInfo::default();
+        Ok(Box::new(VulkanSemaphore::new(self.id, unsafe {
+            device_context
+                .logical_device
+                .create_semaphore(&create_info, None)?
+        })))
+    }
+
+    fn destroy_semaphore(&self, semaphore: &mut dyn RendererSemaphore) -> Result<()> {
+        let semaphore = downcast_mut::<VulkanSemaphore>(semaphore)?;
+        if semaphore.renderer_id != self.id {
+            return Err(Error::invalid_argument(
+                "Cannot destroy a semaphore created by another renderer or old device.",
+            ));
+        }
+        if !semaphore.is_allocated() {
+            return Err(Error::invalid_argument(
+                "Semaphore has already been destroyed.",
+            ));
+        }
+        let device_context = self
+            .device_context
+            .as_ref()
+            .ok_or(Error::invalid_operation("Device is not set."))?;
+        unsafe {
+            device_context
+                .logical_device
+                .destroy_semaphore(semaphore.semaphore, None)
+        };
+        semaphore.semaphore = ash::vk::Semaphore::null();
+        Ok(())
+    }
+
     fn create_buffer(&self, size: usize, usage: BufferUsage) -> Result<Box<dyn RendererBuffer>> {
         let device_context = self
             .device_context
@@ -1129,6 +1169,8 @@ impl Renderer for VulkanRenderer {
         &self,
         options: &TextureOptions,
         data: &[u8],
+        wait_semaphores: &[&dyn RendererSemaphore],
+        signal_semaphores: &[&dyn RendererSemaphore],
     ) -> Result<Box<dyn RendererTexture>> {
         self.frame_only(function!())?;
 
@@ -1234,8 +1276,27 @@ impl Renderer for VulkanRenderer {
             ));
         }
 
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        let async_transfer = device_context
+            .enabled_features
+            .contains(&GraphicsDeviceFeature::AsyncTransfer);
+        if async_transfer {
+            // The texture is ready when the graphics queue finishes generating the mip levels.
+            let graphics_frame = unsafe {
+                &mut *device_context.graphics_queue_context.frames
+                    [device_context.current_frame_index.get()]
+                .base
+                .thread_contexts[thread_context_index]
+                    .get()
+            };
+            self.use_semaphores(current_frame, wait_semaphores, &[])?;
+            self.use_semaphores(graphics_frame, &[], signal_semaphores)?;
+        } else {
+            self.use_semaphores(current_frame, wait_semaphores, signal_semaphores)?;
+        }
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         let mut copy_regions = Vec::with_capacity(mip_level_sizes.len());
         let mut staging_size = 0;
@@ -1364,7 +1425,7 @@ impl Renderer for VulkanRenderer {
 
         Self::transition_image_layout(
             &device_context.logical_device,
-            current_frame.base.command_buffer,
+            current_frame.base.command_buffer(),
             image.0,
             ash::vk::ImageLayout::UNDEFINED,
             ash::vk::ImageLayout::TRANSFER_DST_OPTIMAL,
@@ -1380,7 +1441,7 @@ impl Renderer for VulkanRenderer {
 
         unsafe {
             device_context.logical_device.cmd_copy_buffer_to_image(
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 staging.0,
                 image.0,
                 ash::vk::ImageLayout::TRANSFER_DST_OPTIMAL,
@@ -1388,11 +1449,8 @@ impl Renderer for VulkanRenderer {
             );
         }
 
-        let mut command_buffer = current_frame.base.command_buffer;
-        if device_context
-            .enabled_features
-            .contains(&GraphicsDeviceFeature::AsyncTransfer)
-        {
+        let mut command_buffer = current_frame.base.command_buffer();
+        if async_transfer {
             // Async transfer queues do not support graphics operations such as blits, thus execute
             // them in graphics queue.
             let ownership_barrier = ash::vk::ImageMemoryBarrier::default()
@@ -1423,7 +1481,7 @@ impl Renderer for VulkanRenderer {
                 );
             }
 
-            let current_frame = unsafe {
+            let graphics_frame = unsafe {
                 &mut *device_context.graphics_queue_context.frames
                     [device_context.current_frame_index.get()]
                 .base
@@ -1436,11 +1494,11 @@ impl Renderer for VulkanRenderer {
             Self::end_rendering(
                 &device_context.logical_device,
                 rendering.as_ref(),
-                current_frame,
+                graphics_frame,
                 self.settings.array_layer_count(),
                 device_context.sampling_stages,
             )?;
-            command_buffer = current_frame.base.command_buffer;
+            command_buffer = graphics_frame.base.command_buffer();
             unsafe {
                 device_context.logical_device.cmd_pipeline_barrier(
                     command_buffer,
@@ -1454,7 +1512,12 @@ impl Renderer for VulkanRenderer {
                     )),
                 );
             }
-            current_frame.base.recorded = true;
+            self.wait_texture_ownership(
+                &device_context.logical_device,
+                current_frame,
+                graphics_frame,
+            )?;
+            graphics_frame.base.command_batch_mut().recorded = true;
         }
 
         if generate_mip_levels {
@@ -1572,7 +1635,21 @@ impl Renderer for VulkanRenderer {
             size: staging_size,
             usage: BufferUsage::Uniform,
         });
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
+        if !signal_semaphores.is_empty() {
+            if async_transfer {
+                let graphics_frame = unsafe {
+                    &mut *device_context.graphics_queue_context.frames
+                        [device_context.current_frame_index.get()]
+                    .base
+                    .thread_contexts[thread_context_index]
+                        .get()
+                };
+                self.next_command_batch(graphics_frame)?;
+            } else {
+                self.next_command_batch(current_frame)?;
+            }
+        }
 
         let (image, image_allocation) = DropGuard::dismiss(image);
         let image_view = DropGuard::dismiss(image_view);
@@ -1837,6 +1914,8 @@ impl Renderer for VulkanRenderer {
         pipeline: &mut dyn RendererComputePipeline,
         binding_sets: &[&[ResourceBinding<'_>]],
         group_count: (u32, u32, u32),
+        wait_semaphores: &[&dyn RendererSemaphore],
+        signal_semaphores: &[&dyn RendererSemaphore],
     ) -> Result<()> {
         self.frame_only(function!())?;
 
@@ -1871,13 +1950,16 @@ impl Renderer for VulkanRenderer {
                 .get()
         };
 
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        self.use_semaphores(current_frame, wait_semaphores, signal_semaphores)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         unsafe {
             if current_frame.bound_pipeline != Some(pipeline.pipeline) {
                 device_context.logical_device.cmd_bind_pipeline(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::COMPUTE,
                     pipeline.pipeline,
                 );
@@ -1897,7 +1979,7 @@ impl Renderer for VulkanRenderer {
                 .get();
             if !mapped_range.is_empty() {
                 device_context.logical_device.cmd_bind_descriptor_sets(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::COMPUTE,
                     pipeline.layout,
                     0,
@@ -1906,14 +1988,17 @@ impl Renderer for VulkanRenderer {
                 );
             }
             device_context.logical_device.cmd_dispatch(
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 group_count.0,
                 group_count.1,
                 group_count.2,
             );
         }
 
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
+        if !signal_semaphores.is_empty() {
+            self.next_command_batch(current_frame)?;
+        }
         Ok(())
     }
 
@@ -1970,6 +2055,8 @@ impl Renderer for VulkanRenderer {
         pipeline: &mut dyn RendererGraphicsPipeline,
         binding_sets: &[&[ResourceBinding<'_>]],
         args: &GraphicsCommandArgs<'_>,
+        wait_semaphores: &[&dyn RendererSemaphore],
+        signal_semaphores: &[&dyn RendererSemaphore],
     ) -> Result<()> {
         self.frame_only(function!())?;
 
@@ -2023,8 +2110,12 @@ impl Renderer for VulkanRenderer {
                 "The pipeline is incompatible with the target canvas.",
             ));
         }
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+
+        self.use_semaphores(current_frame, wait_semaphores, signal_semaphores)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         Self::begin_canvas_rendering(
             &device_context.logical_device,
@@ -2038,7 +2129,7 @@ impl Renderer for VulkanRenderer {
         unsafe {
             if current_frame.bound_pipeline != Some(pipeline.pipeline) {
                 device_context.logical_device.cmd_bind_pipeline(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::GRAPHICS,
                     pipeline.pipeline,
                 );
@@ -2058,7 +2149,7 @@ impl Renderer for VulkanRenderer {
                 .get();
             if !mapped_range.is_empty() {
                 device_context.logical_device.cmd_bind_descriptor_sets(
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     PipelineBindPoint::GRAPHICS,
                     pipeline.layout,
                     0,
@@ -2078,7 +2169,7 @@ impl Renderer for VulkanRenderer {
                 None,
             ) => self.record_vertex_draw(
                 &device_context.logical_device,
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 index_buffer,
                 vertex_bindings,
                 draw_count,
@@ -2087,7 +2178,7 @@ impl Renderer for VulkanRenderer {
             (&GraphicsCommandArgs::MeshArgs { group_count }, Some(mesh_stage)) => {
                 Self::record_mesh_draw(
                     device_context,
-                    current_frame.base.command_buffer,
+                    current_frame.base.command_buffer(),
                     mesh_stage,
                     group_count,
                 )?
@@ -2104,7 +2195,10 @@ impl Renderer for VulkanRenderer {
             }
         }
 
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
+        if !signal_semaphores.is_empty() {
+            self.next_command_batch(current_frame)?;
+        }
         Ok(())
     }
 
@@ -2279,23 +2373,13 @@ impl Renderer for VulkanRenderer {
                     }
                     current_frame.transfer_buffers.clear();
                 }
-
-                let begin_info = CommandBufferBeginInfo::default()
-                    .flags(CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-                logical_device
-                    .begin_command_buffer(current_frame.base().command_buffer, &begin_info)?;
-                if let Some(current_frame) =
-                    <dyn Any>::downcast_mut::<GraphicsThreadContext>(current_frame)
-                {
-                    current_frame.bound_pipeline = None;
-                    current_frame.render_target_images.clear();
-                } else if let Some(current_frame) =
-                    <dyn Any>::downcast_mut::<ComputeThreadContext>(current_frame)
-                {
-                    current_frame.bound_pipeline = None;
-                }
             }
-            Ok(())
+            let base = current_frame.base_mut();
+            for command_batch in &mut base.command_batches[..=base.command_batch_index] {
+                command_batch.reset_semaphores();
+            }
+            base.command_batch_index = 0;
+            VulkanRenderer::begin_command_batch(logical_device, current_frame)
         }
         begin_queue(
             &device_context.logical_device,
@@ -2418,7 +2502,7 @@ impl Renderer for VulkanRenderer {
             unsafe {
                 let base = current_frame.base_mut();
                 if base.debug_label {
-                    let _ = VulkanRenderer::end_labels(debugger, base.command_buffer)?;
+                    let _ = VulkanRenderer::end_labels(debugger, base.command_buffer())?;
                     base.debug_label = false;
                 }
                 if let Some(current_frame) =
@@ -2436,17 +2520,17 @@ impl Renderer for VulkanRenderer {
                             display_canvas.ok_or(Error::invalid_operation("Device is not set."))?;
                         VulkanRenderer::copy_display_canvas(
                             logical_device,
-                            current_frame.base.command_buffer,
+                            current_frame.base.command_buffer(),
                             display_canvas,
                             swapchain_images[image_index],
                             layer_count,
                             sampling_stages,
                         );
-                        current_frame.base.recorded = true;
+                        current_frame.base.command_batch_mut().recorded = true;
                         *present = true;
                     }
                 }
-                logical_device.end_command_buffer(current_frame.base().command_buffer)?;
+                logical_device.end_command_buffer(current_frame.base().command_buffer())?;
             }
             *state_mutex.lock()? = FrameState::Finished;
             cv.notify_one();
@@ -2503,27 +2587,26 @@ impl Renderer for VulkanRenderer {
 
         if is_in_main_thread {
             let swapchain_context = unsafe { &mut *device_context.swapchain_context.get() };
-            let image_available_semaphores = [swapchain_context.semaphores
-                [swapchain_context.image_avaliable_semaphore_index]
-                .0];
-            let render_finished_semaphores =
-                [swapchain_context.semaphores[swapchain_context.current_image_index].1];
+            let image_available_semaphore =
+                swapchain_context.semaphores[swapchain_context.image_avaliable_semaphore_index].0;
+            let render_finished_semaphore =
+                swapchain_context.semaphores[swapchain_context.current_image_index].1;
 
-            let mut graphics_command_buffers = Vec::new();
-            let mut transfer_command_buffers = Vec::new();
-            let mut compute_command_buffers = Vec::new();
+            let mut graphics_batches = Vec::new();
+            let mut transfer_batches = Vec::new();
+            let mut compute_batches = Vec::new();
+            let mut present_batch = None;
             let masks = device_context.thread_context_masks.lock()?;
             for thread_context_index in 0..super::thread_context::thread_context_count() {
                 if !is_thread_context_active(thread_context_index, &masks) {
                     continue;
                 }
 
-                fn add_command_buffer<Frame: VulkanFrame>(
+                fn finish_thread<Frame: VulkanFrame>(
                     queue_context: &QueueContext<Frame>,
                     frame_index: usize,
                     thread_context_index: usize,
-                    command_buffers: &mut Vec<ash::vk::CommandBuffer>,
-                ) -> Result<()> {
+                ) -> Result<&[CommandBatch]> {
                     // Wait for the worker thread to signal the frame is finished.
                     let (state_mutex, cv) =
                         &queue_context.frames[frame_index].base().sync_states[thread_context_index];
@@ -2540,120 +2623,133 @@ impl Renderer for VulkanRenderer {
                     cv.notify_one();
 
                     let current_frame = unsafe {
-                        &mut *queue_context.frames[frame_index].base().thread_contexts
+                        &*queue_context.frames[frame_index].base().thread_contexts
                             [thread_context_index]
                             .get()
                     }
-                    .base_mut();
-                    if current_frame.recorded {
-                        command_buffers.push(current_frame.command_buffer);
-                        current_frame.recorded = false;
-                    }
-
-                    Ok(())
+                    .base();
+                    Ok(&current_frame.command_batches[..=current_frame.command_batch_index])
                 }
-                add_command_buffer(
+                let mut batches = finish_thread(
                     &device_context.graphics_queue_context,
                     device_context.current_frame_index.get(),
                     thread_context_index,
-                    &mut graphics_command_buffers,
                 )?;
-                add_command_buffer(
-                    &device_context.transfer_queue_context,
-                    device_context.current_frame_index.get(),
-                    thread_context_index,
-                    &mut transfer_command_buffers,
-                )?;
-                if let Some(compute_queue_context) = &device_context.compute_queue_context {
-                    add_command_buffer(
-                        compute_queue_context,
+                if thread_context_index == main_thread_context_index() {
+                    // The last batch of the main thread copies the display canvas to the swapchain.
+                    present_batch = batches.split_off_last();
+                }
+                graphics_batches.push((QueueType::Graphics, batches));
+                transfer_batches.push((
+                    QueueType::Transfer,
+                    finish_thread(
+                        &device_context.transfer_queue_context,
                         device_context.current_frame_index.get(),
                         thread_context_index,
-                        &mut compute_command_buffers,
-                    )?;
+                    )?,
+                ));
+                if let Some(compute_queue_context) = &device_context.compute_queue_context {
+                    compute_batches.push((
+                        QueueType::Compute,
+                        finish_thread(
+                            compute_queue_context,
+                            device_context.current_frame_index.get(),
+                            thread_context_index,
+                        )?,
+                    ));
                 }
             }
 
-            fn submit_commands<Frame: VulkanFrame>(
+            let present_batch =
+                present_batch.ok_or(Error::invalid_operation("Device is not set."))?;
+            let mut thread_batches = transfer_batches;
+            thread_batches.append(&mut graphics_batches);
+            thread_batches.append(&mut compute_batches);
+            let mut submissions = create_submissions(&thread_batches, present_batch, debugger);
+
+            if present
+                && let Some(submission) = submissions
+                    .iter_mut()
+                    .rfind(|submission| submission.queue_type() == QueueType::Graphics)
+            {
+                submission.add_wait_semaphore(
+                    image_available_semaphore,
+                    ash::vk::PipelineStageFlags::TRANSFER,
+                );
+                submission.add_signal_semaphore(render_finished_semaphore);
+            }
+
+            fn submit<Frame: VulkanFrame>(
                 logical_device: &ash::Device,
                 queue_context: &QueueContext<Frame>,
                 frame_index: usize,
-                command_buffers: &[ash::vk::CommandBuffer],
-                wait_semaphores: &[ash::vk::Semaphore],
-                wait_stages: &[ash::vk::PipelineStageFlags],
-                signal_semaphores: &[ash::vk::Semaphore],
+                submissions: &[Submission],
+                is_last: bool,
             ) -> Result<()> {
-                // Submit even without commands when there is a wait, so the semaphore is
-                // unsignaled.
-                if !command_buffers.is_empty() || !wait_semaphores.is_empty() {
-                    let submit_info = SubmitInfo::default()
-                        .command_buffers(command_buffers)
-                        .wait_semaphores(wait_semaphores)
-                        .wait_dst_stage_mask(wait_stages)
-                        .signal_semaphores(signal_semaphores);
-                    let frame_sync = unsafe { &mut *queue_context.frame_sync.get() }
-                        .as_mut()
-                        .ok_or(Error::invalid_operation("Device is not set."))?;
-                    frame_sync.submit(
-                        logical_device,
-                        frame_index,
-                        queue_context.queue,
-                        &[submit_info],
-                    )?;
+                let submit_infos = submissions
+                    .iter()
+                    .map(|submission| {
+                        SubmitInfo::default()
+                            .command_buffers(submission.command_buffers())
+                            .wait_semaphores(submission.wait_semaphores())
+                            .wait_dst_stage_mask(submission.wait_stages())
+                            .signal_semaphores(submission.signal_semaphores())
+                    })
+                    .collect::<Vec<_>>();
+                if !is_last {
+                    unsafe {
+                        logical_device.queue_submit(
+                            queue_context.queue,
+                            &submit_infos,
+                            ash::vk::Fence::null(),
+                        )?;
+                    }
+                    return Ok(());
                 }
-                Ok(())
+                // The frame is finished when the last submission of each queue is finished.
+                let frame_sync = unsafe { &mut *queue_context.frame_sync.get() }
+                    .as_mut()
+                    .ok_or(Error::invalid_operation("Device is not set."))?;
+                frame_sync.submit(
+                    logical_device,
+                    frame_index,
+                    queue_context.queue,
+                    &submit_infos,
+                )
             }
-            let transfer_semaphore = match transfer_command_buffers.is_empty() {
-                true => None,
-                false => {
-                    device_context.transfer_queue_context.frames
-                        [device_context.current_frame_index.get()]
-                    .semaphore
+            let mut remaining = submissions.as_slice();
+            for submissions in submissions.chunk_by(|a, b| a.queue_type() == b.queue_type()) {
+                let queue_type = submissions[0].queue_type();
+                remaining = &remaining[submissions.len()..];
+                let is_last = !remaining
+                    .iter()
+                    .any(|submission| submission.queue_type() == queue_type);
+                match queue_type {
+                    QueueType::Transfer => submit(
+                        &device_context.logical_device,
+                        &device_context.transfer_queue_context,
+                        device_context.current_frame_index.get(),
+                        submissions,
+                        is_last,
+                    )?,
+                    QueueType::Graphics => submit(
+                        &device_context.logical_device,
+                        &device_context.graphics_queue_context,
+                        device_context.current_frame_index.get(),
+                        submissions,
+                        is_last,
+                    )?,
+                    QueueType::Compute => submit(
+                        &device_context.logical_device,
+                        device_context
+                            .compute_queue_context
+                            .as_ref()
+                            .ok_or(Error::invalid_operation("Device is not set."))?,
+                        device_context.current_frame_index.get(),
+                        submissions,
+                        is_last,
+                    )?,
                 }
-            };
-            let mut graphics_wait_semaphores = Vec::with_capacity(2);
-            let mut graphics_wait_stages = Vec::with_capacity(2);
-            if present {
-                graphics_wait_semaphores.extend_from_slice(&image_available_semaphores);
-                graphics_wait_stages.push(ash::vk::PipelineStageFlags::TRANSFER);
-            }
-            if let Some(transfer_semaphore) = transfer_semaphore {
-                graphics_wait_semaphores.push(transfer_semaphore);
-                graphics_wait_stages.push(ash::vk::PipelineStageFlags::ALL_COMMANDS);
-            }
-            let graphics_signal_semaphores: &[ash::vk::Semaphore] = match present {
-                true => &render_finished_semaphores,
-                false => &[],
-            };
-
-            submit_commands(
-                &device_context.logical_device,
-                &device_context.transfer_queue_context,
-                device_context.current_frame_index.get(),
-                &transfer_command_buffers,
-                &[],
-                &[],
-                transfer_semaphore.as_slice(),
-            )?;
-            submit_commands(
-                &device_context.logical_device,
-                &device_context.graphics_queue_context,
-                device_context.current_frame_index.get(),
-                &graphics_command_buffers,
-                &graphics_wait_semaphores,
-                &graphics_wait_stages,
-                graphics_signal_semaphores,
-            )?;
-            if let Some(compute_queue_context) = &device_context.compute_queue_context {
-                submit_commands(
-                    &device_context.logical_device,
-                    compute_queue_context,
-                    device_context.current_frame_index.get(),
-                    &compute_command_buffers,
-                    &[],
-                    &[],
-                    &[],
-                )?;
             }
 
             if present {
@@ -2719,8 +2815,10 @@ impl Renderer for VulkanRenderer {
                 .get()
         };
 
-        current_frame.base.debug_label |=
-            Self::begin_labels(self.debugger.as_deref(), current_frame.base.command_buffer)?;
+        current_frame.base.debug_label |= Self::begin_labels(
+            self.debugger.as_deref(),
+            current_frame.base.command_buffer(),
+        )?;
 
         let canvas: &dyn VulkanCanvas = match target_canvas {
             Some(canvas) => vulkan_canvas_mut(canvas)?,
@@ -2765,7 +2863,7 @@ impl Renderer for VulkanRenderer {
             if !canvas.depth_only() {
                 for index in 0..canvas.render_target().0.len() as u32 {
                     device_context.logical_device.cmd_clear_attachments(
-                        current_frame.base.command_buffer,
+                        current_frame.base.command_buffer(),
                         std::slice::from_ref(
                             &ash::vk::ClearAttachment::default()
                                 .aspect_mask(ash::vk::ImageAspectFlags::COLOR)
@@ -2781,13 +2879,13 @@ impl Renderer for VulkanRenderer {
                 }
             }
             device_context.logical_device.cmd_clear_attachments(
-                current_frame.base.command_buffer,
+                current_frame.base.command_buffer(),
                 std::slice::from_ref(&depth_clear_attachment),
                 std::slice::from_ref(&clear_rect),
             );
         }
 
-        current_frame.base.recorded = true;
+        current_frame.base.command_batch_mut().recorded = true;
         Ok(())
     }
 }

@@ -1,7 +1,9 @@
 mod fence;
+mod semaphore;
 mod timeline_semaphore;
 
-use ash::vk::{Queue, SemaphoreCreateInfo, SubmitInfo};
+use ash::vk::{Queue, SubmitInfo};
+pub use semaphore::*;
 
 use crate::{
     Error, Result,
@@ -82,18 +84,6 @@ impl VulkanRenderer {
             )?;
         }
 
-        if device_context.transfer_queue_context.queue
-            != device_context.graphics_queue_context.queue
-        {
-            let create_info = SemaphoreCreateInfo::default();
-            for frame in &mut device_context.transfer_queue_context.frames {
-                frame.semaphore = Some(unsafe {
-                    device_context
-                        .logical_device
-                        .create_semaphore(&create_info, None)?
-                });
-            }
-        }
         Ok(())
     }
 
@@ -125,15 +115,6 @@ impl VulkanRenderer {
             destroy_queue_frame_sync(&device_context.logical_device, compute_queue_context)?;
         }
 
-        for frame in &mut device_context.transfer_queue_context.frames {
-            if let Some(semaphore) = frame.semaphore.take() {
-                unsafe {
-                    device_context
-                        .logical_device
-                        .destroy_semaphore(semaphore, None);
-                }
-            }
-        }
         Ok(())
     }
 }

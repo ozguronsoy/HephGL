@@ -149,6 +149,8 @@ fn create_texture(
                 mip_level_count: dds.get_num_mipmap_levels(),
             },
             dds.get_data(0).unwrap(),
+            &[],
+            &[],
         )
         .unwrap()
 }
@@ -477,6 +479,7 @@ fn example(
         }
     }
     renderer.end_frame().unwrap();
+    renderer.wait_idle().unwrap();
     drop(meshes);
 
     // Blended parts are drawn last, from back to front, so each one blends with everything behind
@@ -640,6 +643,8 @@ fn example(
                         draw_count: draw.index_count,
                         instance_count: 1,
                     },
+                    &[],
+                    &[],
                 )
                 .unwrap();
         }
@@ -683,6 +688,8 @@ fn example(
                         draw_count: draw.index_count,
                         instance_count: 1,
                     },
+                    &[],
+                    &[],
                 )
                 .unwrap();
         }
