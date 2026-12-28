@@ -1,11 +1,16 @@
 use std::collections::{HashMap, HashSet};
 
+use arrayvec::ArrayVec;
 use ash::vk::{CommandBuffer, PipelineStageFlags, Semaphore};
 
 use crate::renderers::{
     debug::{Debugger, Severity},
+    thread_context::thread_context_count,
     vulkan::thread::CommandBatch,
 };
+
+/// The maximum number of thread batches in a frame, one for each thread and queue.
+pub(super) const MAX_THREAD_BATCH_COUNT: usize = thread_context_count() * 3;
 
 /// Defines the queues that commands are submitted to.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,7 +88,8 @@ pub(super) fn create_submissions(
     let mut submissions = Vec::new();
     let mut semaphores = find_semaphores(thread_batches, present_batch, debugger);
     // The index of the next batch for each element of `thread_batches`.
-    let mut positions = vec![0; thread_batches.len()];
+    let mut positions = std::iter::repeat_n(0, thread_batches.len())
+        .collect::<ArrayVec<_, MAX_THREAD_BATCH_COUNT>>();
     while remaining != 0 {
         let previous_remaining = remaining;
         for (position, &(queue_type, batches)) in positions.iter_mut().zip(thread_batches) {

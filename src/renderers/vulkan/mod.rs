@@ -30,6 +30,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use arrayvec::ArrayVec;
 use ash::vk::{
     ApplicationInfo, BufferCreateInfo, BufferUsageFlags, ComputePipelineCreateInfo,
     DescriptorSetLayoutBinding, DescriptorSetLayoutCreateInfo, DeviceCreateInfo,
@@ -59,7 +60,7 @@ use crate::{
         settings::{HdrMode, Msaa},
         thread_context::{
             ThreadContextIndex, ThreadContextMask, is_thread_context_active,
-            main_thread_context_index,
+            main_thread_context_index, thread_context_count,
         },
         version::DriverVersion,
         vulkan::{
@@ -71,7 +72,7 @@ use crate::{
             queue::QueueContext,
             rendering::VulkanRendering,
             resources::{DescriptorSetCache, VulkanBuffer, VulkanSampler, VulkanTexture},
-            submission::{QueueType, Submission, create_submissions},
+            submission::{MAX_THREAD_BATCH_COUNT, QueueType, Submission, create_submissions},
             swapchain::SwapchainContext,
             sync::VulkanSemaphore,
             thread::{
@@ -350,7 +351,7 @@ impl Renderer for VulkanRenderer {
             required_extension_names.push(ash::ext::debug_utils::NAME.as_ptr());
         }
 
-        let mut enabled_layer_names = Vec::new();
+        let mut enabled_layer_name = None;
         if options.debug {
             let available_layers: Vec<_> = unsafe {
                 entry
@@ -367,7 +368,7 @@ impl Renderer for VulkanRenderer {
                 .iter()
                 .any(|name| name == validation_layer_name)
             {
-                enabled_layer_names.push(validation_layer_name.as_ptr());
+                enabled_layer_name = Some(validation_layer_name.as_ptr());
             }
         }
 
@@ -377,8 +378,8 @@ impl Renderer for VulkanRenderer {
             flags: create_flags,
             enabled_extension_count: required_extension_names.len() as u32,
             pp_enabled_extension_names: required_extension_names.as_ptr(),
-            enabled_layer_count: enabled_layer_names.len() as u32,
-            pp_enabled_layer_names: enabled_layer_names.as_ptr(),
+            enabled_layer_count: enabled_layer_name.as_slice().len() as u32,
+            pp_enabled_layer_names: enabled_layer_name.as_slice().as_ptr(),
             ..Default::default()
         };
         let instance = DropGuard::new(
@@ -720,11 +721,18 @@ impl Renderer for VulkanRenderer {
             request_queue(compute_family.index, compute_family.queue_count);
         }
 
-        let queue_setup_data: Vec<(u32, Vec<f32>)> = queue_family_queue_counts
+        const MAX_QUEUE_COUNT: usize = 3;
+        let queue_setup_data = queue_family_queue_counts
             .into_iter()
-            .map(|(index, count)| (index, vec![1.0; count as usize]))
-            .collect();
-        let mut queue_create_infos = Vec::new();
+            .map(|(index, count)| {
+                (
+                    index,
+                    std::iter::repeat_n(1.0, count as usize)
+                        .collect::<ArrayVec<_, MAX_QUEUE_COUNT>>(),
+                )
+            })
+            .collect::<ArrayVec<_, MAX_QUEUE_COUNT>>();
+        let mut queue_create_infos = ArrayVec::<_, MAX_QUEUE_COUNT>::new();
         for (family_index, priorities) in &queue_setup_data {
             let create_info = DeviceQueueCreateInfo::default()
                 .queue_family_index(*family_index)
@@ -757,7 +765,8 @@ impl Renderer for VulkanRenderer {
 
         let extension_properties =
             unsafe { instance.enumerate_device_extension_properties(physical_device)? };
-        let mut device_extension_names = vec![ash::vk::KHR_SWAPCHAIN_NAME.as_ptr()];
+        let mut device_extension_names = ArrayVec::<_, 3>::new();
+        device_extension_names.push(ash::vk::KHR_SWAPCHAIN_NAME.as_ptr());
         if extension_properties.iter().any(|ext| {
             let name = unsafe { std::ffi::CStr::from_ptr(ext.extension_name.as_ptr()) };
             name == ash::vk::KHR_PORTABILITY_SUBSET_NAME
@@ -1227,7 +1236,8 @@ impl Renderer for VulkanRenderer {
         }
 
         let block_extent = options.format.block_extent();
-        let mut mip_level_sizes = Vec::with_capacity(options.mip_level_count as usize);
+        const MAX_MIP_LEVEL_COUNT: usize = u32::BITS as usize;
+        let mut mip_level_sizes = ArrayVec::<_, MAX_MIP_LEVEL_COUNT>::new();
         let mut all_mip_levels_size = 0usize;
         for mip_level in 0..options.mip_level_count {
             let width = (options.width >> mip_level).max(1).div_ceil(block_extent);
@@ -1298,7 +1308,7 @@ impl Renderer for VulkanRenderer {
             current_frame.base.command_buffer(),
         )?;
 
-        let mut copy_regions = Vec::with_capacity(mip_level_sizes.len());
+        let mut copy_regions = ArrayVec::<_, MAX_MIP_LEVEL_COUNT>::new();
         let mut staging_size = 0;
         for (mip_level, size) in mip_level_sizes.iter().enumerate() {
             copy_regions.push(
@@ -2592,12 +2602,12 @@ impl Renderer for VulkanRenderer {
             let render_finished_semaphore =
                 swapchain_context.semaphores[swapchain_context.current_image_index].1;
 
-            let mut graphics_batches = Vec::new();
-            let mut transfer_batches = Vec::new();
-            let mut compute_batches = Vec::new();
+            let mut graphics_batches = ArrayVec::<_, { thread_context_count() }>::new();
+            let mut transfer_batches = ArrayVec::<_, { thread_context_count() }>::new();
+            let mut compute_batches = ArrayVec::<_, { thread_context_count() }>::new();
             let mut present_batch = None;
             let masks = device_context.thread_context_masks.lock()?;
-            for thread_context_index in 0..super::thread_context::thread_context_count() {
+            for thread_context_index in 0..thread_context_count() {
                 if !is_thread_context_active(thread_context_index, &masks) {
                     continue;
                 }
@@ -2662,9 +2672,11 @@ impl Renderer for VulkanRenderer {
 
             let present_batch =
                 present_batch.ok_or(Error::invalid_operation("Device is not set."))?;
-            let mut thread_batches = transfer_batches;
-            thread_batches.append(&mut graphics_batches);
-            thread_batches.append(&mut compute_batches);
+            let thread_batches = transfer_batches
+                .into_iter()
+                .chain(graphics_batches)
+                .chain(compute_batches)
+                .collect::<ArrayVec<_, MAX_THREAD_BATCH_COUNT>>();
             let mut submissions = create_submissions(&thread_batches, present_batch, debugger);
 
             if present
