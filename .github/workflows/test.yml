@@ -113,10 +113,16 @@ jobs:
 
       - name: Run Code Coverage
         shell: bash
-        run: $HEPHGL_GUI_PREFIX cargo llvm-cov nextest --all-features
+        run: |
+          cargo llvm-cov clean --workspace
+          $HEPHGL_GUI_PREFIX cargo llvm-cov nextest --no-report --all-features
 
       - name: Generate Report
-        run: cargo llvm-cov report --fail-under-functions 80 --fail-under-lines 80 --fail-under-regions 80
+        shell: bash
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cargo llvm-cov report --color never --fail-under-functions 80 --fail-under-lines 80 --fail-under-regions 80 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate LCOV
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
