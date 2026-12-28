@@ -3,6 +3,7 @@ mod render_pass_rendering;
 
 use std::{ffi::CString, mem::DropGuard};
 
+use arrayvec::ArrayVec;
 use ash::vk::{
     CommandBuffer, DescriptorSetLayoutBinding, DescriptorSetLayoutCreateInfo, DescriptorType,
     DynamicState, FormatFeatureFlags, GraphicsPipelineCreateInfo, Pipeline,
@@ -186,13 +187,16 @@ fn create_graphics_pipeline(
     };
 
     // Create shader stage infos.
-    let mut shader_modules =
-        DropGuard::new(Vec::with_capacity(shaders.len()), |shader_modules| unsafe {
+    const MAX_STAGE_COUNT: usize = 6;
+    let mut shader_modules = DropGuard::new(
+        ArrayVec::<_, MAX_STAGE_COUNT>::new(),
+        |shader_modules| unsafe {
             for shader_module in shader_modules {
                 device.destroy_shader_module(shader_module, None);
             }
-        });
-    let mut entry_names = Vec::with_capacity(shaders.len());
+        },
+    );
+    let mut entry_names = ArrayVec::<_, MAX_STAGE_COUNT>::new();
     let mut stage_mask = ShaderStageFlags::empty();
     let mut pipeline_type = PipelineType::None;
     let mut vertex_bindings = &[][..];
@@ -322,7 +326,7 @@ fn create_graphics_pipeline(
                 .module(*module)
                 .name(entry_name)
         })
-        .collect::<Vec<_>>();
+        .collect::<ArrayVec<_, MAX_STAGE_COUNT>>();
 
     // Merge descriptor bindings used by different shader stages.
     let group_count = shaders
@@ -420,18 +424,17 @@ fn create_graphics_pipeline(
 
         offset += binding.scalar_width as u32 * binding.components;
     }
-    let vertex_buffer_bindings = if attribute_descriptions.is_empty() {
-        Vec::new()
-    } else {
-        vec![
+    let vertex_buffer_binding = match attribute_descriptions.is_empty() {
+        true => None,
+        false => Some(
             VertexInputBindingDescription::default()
                 .binding(0)
                 .stride(offset)
                 .input_rate(VertexInputRate::VERTEX),
-        ]
+        ),
     };
     let vertex_input = PipelineVertexInputStateCreateInfo::default()
-        .vertex_binding_descriptions(&vertex_buffer_bindings)
+        .vertex_binding_descriptions(vertex_buffer_binding.as_slice())
         .vertex_attribute_descriptions(&attribute_descriptions);
 
     let input_assembly = PipelineInputAssemblyStateCreateInfo::default()
