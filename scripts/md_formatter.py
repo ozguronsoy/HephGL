@@ -74,7 +74,7 @@ def wrap_markdown_file(filepath: Path):
 
     flush_paragraph()
 
-    with open(filepath, 'w', encoding='utf-8') as f:
+    with open(filepath, 'w', encoding='utf-8', newline='\n') as f:
         f.write("\n".join(out_lines) + "\n")
 
 if __name__ == '__main__':
