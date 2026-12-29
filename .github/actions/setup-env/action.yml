@@ -58,12 +58,12 @@ runs:
 
     - name: Install Vulkan SDK
       if: inputs.nextest == 'true'
-      uses: jakoch/install-vulkan-sdk-action@v1.8.2
+      uses: jakoch/install-vulkan-sdk-action@v1.8.4
       with:
         github_token: ${{ github.token }}
-        vulkan_version: ${{ runner.os == 'macOS' && '1.4.363.1' || '' }}
         cache: false
         install_lavapipe: true
+        optional_components: ${{ runner.os == 'macOS' && 'com.lunarg.vulkan.core,com.lunarg.vulkan.moltenvk' || '' }}
 
     - name: Install Linux Dependencies
       if: runner.os == 'Linux'
