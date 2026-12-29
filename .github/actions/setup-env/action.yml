@@ -54,7 +54,6 @@ runs:
       uses: Swatinem/rust-cache@v2
       with:
         shared-key: ${{ inputs.cache-key }}
-        cache-workspace-crates: true
 
     - name: Install Vulkan SDK
       if: inputs.nextest == 'true'
