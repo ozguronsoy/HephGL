@@ -12,17 +12,12 @@ concurrency:
 
 jobs:
   build:
-    name: Build (${{ matrix.os }} - ${{ matrix.build.name }})
+    name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        build:
-          - name: debug
-            flag: ""
-          - name: release
-            flag: "--release"
 
     steps:
       - name: Checkout repository
@@ -32,28 +27,30 @@ jobs:
         uses: ./.github/actions/setup-env
         with:
           nextest: true
-          cache-key: tests-${{ matrix.os }}-${{ matrix.build.name }}
+          cache-key: tests-${{ matrix.os }}
 
-      - name: Build Project
+      - name: Build Project (Debug)
         shell: bash
         run: |
-          cargo build ${{ matrix.build.flag }} --all-features
-          cargo test --no-run ${{ matrix.build.flag }} --all-features
-          $HEPHGL_GUI_PREFIX cargo nextest run --no-run ${{ matrix.build.flag }} --all-features
+          cargo build --all-features
+          cargo test --no-run --all-features
+          $HEPHGL_GUI_PREFIX cargo nextest run --no-run --all-features
+
+      - name: Build Project (Release)
+        shell: bash
+        run: |
+          cargo build --release --all-features
+          cargo test --no-run --release --all-features
+          $HEPHGL_GUI_PREFIX cargo nextest run --no-run --release --all-features
 
   unit-tests:
-    name: Run Unit Tests (${{ matrix.os }} - ${{ matrix.build.name }})
+    name: Run Unit Tests (${{ matrix.os }})
     needs: build
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        build:
-          - name: debug
-            flag: ""
-          - name: release
-            flag: "--release"
 
     steps:
       - name: Checkout repository
@@ -62,24 +59,22 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-env
         with:
-          cache-key: tests-${{ matrix.os }}-${{ matrix.build.name }}
+          cache-key: tests-${{ matrix.os }}
 
-      - name: Run Tests
-        run: cargo test ${{ matrix.build.flag }} --all-features
+      - name: Run Tests (Debug)
+        run: cargo test --all-features
+
+      - name: Run Tests (Release)
+        run: cargo test --release --all-features
 
   integration-tests:
-    name: Run Integration Tests (${{ matrix.os }} - ${{ matrix.build.name }})
+    name: Run Integration Tests (${{ matrix.os }})
     needs: unit-tests
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        build:
-          - name: debug
-            flag: ""
-          - name: release
-            flag: "--release"
 
     steps:
       - name: Checkout repository
@@ -89,11 +84,15 @@ jobs:
         uses: ./.github/actions/setup-env
         with:
           nextest: true
-          cache-key: tests-${{ matrix.os }}-${{ matrix.build.name }}
+          cache-key: tests-${{ matrix.os }}
 
-      - name: Run Tests
+      - name: Run Tests (Debug)
         shell: bash
-        run: $HEPHGL_GUI_PREFIX cargo nextest run ${{ matrix.build.flag }} --all-features
+        run: $HEPHGL_GUI_PREFIX cargo nextest run --all-features
+
+      - name: Run Tests (Release)
+        shell: bash
+        run: $HEPHGL_GUI_PREFIX cargo nextest run --release --all-features
 
   coverage:
     name: Code Coverage
