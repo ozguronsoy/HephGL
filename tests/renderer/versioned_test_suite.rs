@@ -13,7 +13,7 @@ pub struct RendererVersionedTestSuite {
 impl RendererVersionedTestSuite {
     pub fn version_string(&self) -> String {
         if let Some(api_version) = self.api_version {
-            api_version.to_string().to_uppercase()
+            api_version.to_string()
         } else {
             "LATEST VERSION".to_string()
         }
